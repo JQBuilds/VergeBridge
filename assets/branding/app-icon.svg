@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e5efff"/>
+    </linearGradient>
+    <linearGradient id="outgoing" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#2174d8"/>
+      <stop offset="1" stop-color="#1267cb"/>
+    </linearGradient>
+    <linearGradient id="return" x1="1" y1="0" x2="0" y2="1">
+      <stop stop-color="#00a8ff"/>
+      <stop offset="1" stop-color="#0898ef"/>
+    </linearGradient>
+  </defs>
+  <!-- A full-size tile and larger mark keep 24/32 px taskbar frames legible. -->
+  <rect x="2" y="2" width="1020" height="1020" rx="208" fill="url(#tile)" stroke="#b9d5ff" stroke-width="4"/>
+  <g transform="translate(512 512) scale(1.1 1.2) translate(-512 -512)">
+    <path fill="url(#outgoing)" d="M123 281H237Q245 281 250 288L471 640H594L710 470Q714 464 722 464H814Q820 464 824 471L831 482Q835 488 830 495L659 735Q654 742 646 742H439Q431 742 426 735L209 396H157Q149 396 145 389L103 317Q99 309 105 302L116 287Q119 281 123 281Z"/>
+    <path fill="url(#return)" d="M574 281H910Q917 281 921 287L928 298Q933 305 928 312L891 372Q887 379 879 379H600L507 465L591 559Q598 567 590 573H512Q504 573 498 567L387 455Q381 449 386 442L534 303Q551 288 574 281Z"/>
+  </g>
+</svg>

@@ -33,7 +33,7 @@ export default function ReverseProxyPage() {
           px: 1.5,
           py: 0.45,
           borderRadius: 999,
-          fontSize: 12.5,
+          fontSize: '0.875rem',
           fontWeight: 500,
           bgcolor: isIdle
             ? surfaces.cardBg

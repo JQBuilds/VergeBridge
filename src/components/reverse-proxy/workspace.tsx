@@ -265,7 +265,7 @@ function ProfileWorkspace({
   const softInputSx = {
     '& .MuiOutlinedInput-root': {
       borderRadius: 1.5,
-      fontSize: 13.5,
+      fontSize: '1rem',
       fontVariantNumeric: 'tabular-nums',
       bgcolor: surfaces.inputBg,
       transition: 'background-color 0.15s ease, border-color 0.15s ease',
@@ -286,7 +286,7 @@ function ProfileWorkspace({
       },
     },
     '& .MuiInputBase-input': {
-      py: 0.85,
+      py: 1,
       px: 1.25,
     },
   }
@@ -295,7 +295,7 @@ function ProfileWorkspace({
     textTransform: 'none',
     borderRadius: 1.5,
     px: 1,
-    fontSize: 12.5,
+    fontSize: '0.875rem',
     fontWeight: 500,
     color: 'text.secondary',
     '&:hover': {
@@ -308,7 +308,7 @@ function ProfileWorkspace({
     borderRadius: 1.75,
     px: 2.25,
     py: 0.75,
-    fontSize: 13,
+    fontSize: '1rem',
     fontWeight: 600,
     textTransform: 'none',
     '&.Mui-disabled': {
@@ -323,7 +323,12 @@ function ProfileWorkspace({
       <Typography
         variant="caption"
         color="text.secondary"
-        sx={{ display: 'block', mb: 0.5, fontSize: 12, fontWeight: 500 }}
+        sx={{
+          display: 'block',
+          mb: 0.5,
+          fontSize: '0.875rem',
+          fontWeight: 500,
+        }}
       >
         {label}
       </Typography>
@@ -377,9 +382,9 @@ function ProfileWorkspace({
       size="small"
       label={label}
       sx={{
-        height: 24,
+        height: 28,
         borderRadius: 1.5,
-        fontSize: 12,
+        fontSize: '0.875rem',
         fontWeight: active ? 600 : 400,
         bgcolor: active
           ? alpha(theme.palette.primary.main, isDark ? 0.16 : 0.08)
@@ -417,7 +422,7 @@ function ProfileWorkspace({
             <Typography
               variant="caption"
               color="text.secondary"
-              sx={{ fontWeight: 600, fontSize: 12 }}
+              sx={{ fontWeight: 600, fontSize: '0.875rem' }}
             >
               {t('settings.reverseProxy.profiles.title')}
             </Typography>
@@ -427,12 +432,12 @@ function ProfileWorkspace({
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                minWidth: 20,
-                height: 20,
+                minWidth: 24,
+                height: 24,
                 px: 0.6,
                 mr: 0.5,
                 borderRadius: 999,
-                fontSize: 11,
+                fontSize: '0.875rem',
                 fontWeight: 600,
                 bgcolor: surfaces.pillBg,
                 color: 'text.secondary',
@@ -459,11 +464,14 @@ function ProfileWorkspace({
                       minWidth: 0,
                       borderRadius: 1.5,
                       textTransform: 'none',
-                      fontSize: 13,
+                      fontSize: '1rem',
                       fontWeight: selected ? 600 : 500,
                       color: selected ? 'primary.main' : 'text.secondary',
                       bgcolor: selected
-                        ? alpha(theme.palette.primary.main, isDark ? 0.16 : 0.09)
+                        ? alpha(
+                            theme.palette.primary.main,
+                            isDark ? 0.16 : 0.09,
+                          )
                         : 'transparent',
                       border: `1px solid ${
                         selected
@@ -507,7 +515,12 @@ function ProfileWorkspace({
                 color="primary"
                 variant="outlined"
                 label={t('settings.reverseProxy.profiles.new')}
-                sx={{ height: 26, borderRadius: 1.5, fontWeight: 600 }}
+                sx={{
+                  height: 30,
+                  borderRadius: 1.5,
+                  fontSize: '0.875rem',
+                  fontWeight: 600,
+                }}
               />
             )}
           </Stack>
@@ -593,7 +606,7 @@ function ProfileWorkspace({
             display: 'grid',
             gridTemplateColumns: {
               xs: 'minmax(0, 1fr)',
-              md: 'minmax(0, 1.55fr) minmax(0, 1fr)',
+              lg: 'minmax(0, 1.55fr) minmax(0, 1fr)',
             },
             gap: 1.5,
             alignItems: 'stretch',
@@ -610,7 +623,7 @@ function ProfileWorkspace({
             >
               <Typography
                 variant="subtitle1"
-                sx={{ fontWeight: 700, fontSize: 15 }}
+                sx={{ fontWeight: 700, fontSize: '1.125rem' }}
               >
                 {t('settings.reverseProxy.connection.title')}
               </Typography>
@@ -716,7 +729,11 @@ function ProfileWorkspace({
             </Box>
 
             {draft.auth === KEY_AUTH && (
-              <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-end' }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{ alignItems: 'flex-end' }}
+              >
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   {field('key_path', t('settings.reverseProxy.fields.keyPath'))}
                 </Box>
@@ -725,7 +742,8 @@ function ProfileWorkspace({
                   disabled={busy}
                   onClick={() => void run(chooseKey, false)}
                   sx={{
-                    height: 36,
+                    height: 42,
+                    fontSize: '0.875rem',
                     borderRadius: 1.5,
                     textTransform: 'none',
                     px: 1.75,
@@ -763,7 +781,7 @@ function ProfileWorkspace({
             >
               <Typography
                 variant="subtitle1"
-                sx={{ fontWeight: 700, fontSize: 15 }}
+                sx={{ fontWeight: 700, fontSize: '1.125rem' }}
               >
                 {t('settings.reverseProxy.proxy.title')}
               </Typography>
@@ -772,9 +790,9 @@ function ProfileWorkspace({
                   size="small"
                   label={t('settings.reverseProxy.proxy.autoSync')}
                   sx={{
-                    height: 22,
+                    height: 26,
                     borderRadius: 999,
-                    fontSize: 11.5,
+                    fontSize: '0.875rem',
                     fontWeight: 600,
                     bgcolor: alpha(
                       theme.palette.primary.main,
@@ -818,19 +836,19 @@ function ProfileWorkspace({
                 <Typography
                   variant="caption"
                   color="text.secondary"
-                  sx={{ fontSize: 12, fontWeight: 500 }}
+                  sx={{ fontSize: '0.875rem', fontWeight: 500 }}
                 >
                   {t('settings.reverseProxy.policy.rules')}
                 </Typography>
                 <Button
                   size="small"
-                  startIcon={<TuneRounded sx={{ fontSize: 15 }} />}
+                  startIcon={<TuneRounded sx={{ fontSize: 18 }} />}
                   onClick={adjustPolicy}
                   sx={{
                     ...quietActionSx,
                     py: 0.15,
                     px: 0.75,
-                    fontSize: 12,
+                    fontSize: '0.875rem',
                   }}
                 >
                   {t('settings.reverseProxy.proxy.adjust')}
@@ -866,10 +884,14 @@ function ProfileWorkspace({
                 gap: 0.75,
               }}
             >
-              <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+              <Stack
+                direction="row"
+                spacing={0.5}
+                sx={{ alignItems: 'center' }}
+              >
                 <Button
                   size="small"
-                  startIcon={<PublicOutlined sx={{ fontSize: 15 }} />}
+                  startIcon={<PublicOutlined sx={{ fontSize: 18 }} />}
                   disabled={blocked}
                   onClick={() => void run(probe)}
                   sx={quietActionSx}
@@ -878,7 +900,7 @@ function ProfileWorkspace({
                 </Button>
                 <Button
                   size="small"
-                  startIcon={<SyncRounded sx={{ fontSize: 15 }} />}
+                  startIcon={<SyncRounded sx={{ fontSize: 18 }} />}
                   disabled={blocked}
                   onClick={() => void run(syncPort, false)}
                   sx={quietActionSx}
@@ -886,7 +908,7 @@ function ProfileWorkspace({
                   {t('settings.reverseProxy.proxy.syncNow')}
                 </Button>
               </Stack>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="body2" color="text.secondary">
                 {t('settings.reverseProxy.proxy.fallback')}
               </Typography>
             </Stack>
@@ -942,7 +964,7 @@ function ProfileWorkspace({
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
             <Button
               size="small"
-              startIcon={<ContentCopyRounded sx={{ fontSize: 15 }} />}
+              startIcon={<ContentCopyRounded sx={{ fontSize: 18 }} />}
               onClick={() =>
                 void run(async () => {
                   await writeText(SYNC_COMMAND)
@@ -983,7 +1005,10 @@ function ProfileWorkspace({
               px: 0.25,
             }}
           >
-            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+            <Typography
+              variant="subtitle1"
+              sx={{ fontWeight: 700, fontSize: '1.125rem' }}
+            >
               {t('settings.reverseProxy.log.title')}
             </Typography>
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
@@ -1017,7 +1042,7 @@ function ProfileWorkspace({
               maxHeight: 170,
               overflow: 'auto',
               fontFamily: reverseProxyMonoFont,
-              fontSize: 12.5,
+              fontSize: '0.9375rem',
               lineHeight: 1.65,
               fontVariantNumeric: 'tabular-nums',
               userSelect: 'text',
@@ -1112,7 +1137,7 @@ function ProfileWorkspace({
                 whiteSpace: 'pre-wrap',
                 userSelect: 'text',
                 fontFamily: reverseProxyMonoFont,
-                fontSize: 12.5,
+                fontSize: '0.9375rem',
               }}
             >
               {SYNC_COMMAND}

@@ -203,7 +203,7 @@ export function StatusOverview({
                       noWrap
                       sx={{
                         fontWeight: 600,
-                        fontSize: 13,
+                        fontSize: '1rem',
                         color: 'text.primary',
                       }}
                     >
@@ -228,7 +228,7 @@ export function StatusOverview({
                   noWrap
                   title={value}
                   sx={{
-                    fontSize: 15,
+                    fontSize: '1.125rem',
                     fontWeight: 600,
                     lineHeight: 1.35,
                     fontVariantNumeric: 'tabular-nums',
@@ -244,7 +244,7 @@ export function StatusOverview({
                   sx={{
                     display: 'block',
                     mt: 0.2,
-                    fontSize: 12,
+                    fontSize: '0.875rem',
                     fontWeight: isIdle ? 400 : 500,
                     color: isIdle ? 'text.secondary' : dotColor,
                   }}
@@ -270,7 +270,7 @@ export function StatusOverview({
         <Typography
           variant="caption"
           sx={{
-            fontSize: 12,
+            fontSize: '0.875rem',
             fontWeight: state === 'enabled' ? 600 : 500,
             color: state === 'enabled' ? 'primary.main' : 'text.secondary',
             ...(state === 'enabled'
@@ -300,7 +300,7 @@ export function StatusOverview({
           <Typography
             variant="caption"
             sx={{
-              fontSize: 12.5,
+              fontSize: '0.875rem',
               fontWeight: 600,
               color: isDark ? theme.palette.warning.main : '#d97706',
               fontVariantNumeric: 'tabular-nums',
@@ -311,7 +311,7 @@ export function StatusOverview({
           <Typography
             variant="caption"
             sx={{
-              fontSize: 12.5,
+              fontSize: '0.875rem',
               fontWeight: 600,
               color: theme.palette.success.main,
               fontVariantNumeric: 'tabular-nums',
@@ -382,7 +382,7 @@ export function StatusOverview({
         >
           <Typography
             variant="caption"
-            sx={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
+            sx={{ fontSize: '0.875rem', fontVariantNumeric: 'tabular-nums' }}
           >
             {t('settings.reverseProxy.telemetry.streams', {
               count: activeRelays,
@@ -390,7 +390,7 @@ export function StatusOverview({
           </Typography>
           <Typography
             variant="caption"
-            sx={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
+            sx={{ fontSize: '0.875rem', fontVariantNumeric: 'tabular-nums' }}
           >
             {t('settings.reverseProxy.telemetry.totals', {
               up: number.format(bytesUp),
@@ -399,7 +399,7 @@ export function StatusOverview({
           </Typography>
           <Typography
             variant="caption"
-            sx={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
+            sx={{ fontSize: '0.875rem', fontVariantNumeric: 'tabular-nums' }}
           >
             {t('settings.reverseProxy.telemetry.uptime', {
               duration: formatDuration(uptimeSec),
