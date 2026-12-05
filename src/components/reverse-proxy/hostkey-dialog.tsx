@@ -15,6 +15,8 @@ import {
   type PendingHostKey,
 } from '@/services/reverse-proxy'
 
+import { reverseProxyMonoFont } from './display'
+
 export function HostkeyDialog({
   pending,
   refresh,
@@ -57,7 +59,7 @@ export function HostkeyDialog({
         <Typography
           sx={{
             mt: 1,
-            fontFamily: 'monospace',
+            fontFamily: reverseProxyMonoFont,
             userSelect: 'text',
             overflowWrap: 'anywhere',
           }}

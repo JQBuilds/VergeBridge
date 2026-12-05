@@ -18,8 +18,8 @@ import {
   Stack,
   TextField,
   Typography,
+  alpha,
 } from '@mui/material'
-import { ThemeProvider, useTheme } from '@mui/material/styles'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { open } from '@tauri-apps/plugin-dialog'
 import { useLockFn } from 'ahooks'
@@ -49,7 +49,11 @@ import {
   type ReverseProxySnapshot,
 } from '@/services/reverse-proxy'
 
-import { formatEndpoint, reverseProxyCard } from './display'
+import {
+  formatEndpoint,
+  reverseProxyCard,
+  reverseProxyMonoFont,
+} from './display'
 import { StatusOverview } from './status-overview'
 
 const SYNC_COMMAND = 'source "$HOME/.config/ssh-proxy-bridge/proxy.sh"'
@@ -101,7 +105,6 @@ function ProfileWorkspace({
   unavailable: boolean
 }) {
   const { t, i18n } = useTranslation()
-  const theme = useTheme()
   const navigate = useNavigate()
   const [edits, setEdits] = useState<Partial<ReverseProxyProfile>>({})
   const [secret, setSecret] = useState('')
@@ -279,22 +282,26 @@ function ProfileWorkspace({
   )
 
   return (
-    <ThemeProvider
-      theme={{
-        ...theme,
-        palette: {
-          ...theme.palette,
-          primary: { ...theme.palette.primary, main: '#1976d2' },
-        },
-      }}
-    >
+    <>
       <Stack spacing={1.5}>
         <StatusOverview
           snapshot={snapshot}
           server={formatEndpoint(server?.host, server?.port)}
           proxy={local}
         />
-        {snapshot.error && <Alert severity="error">{snapshot.error}</Alert>}
+        {snapshot.error && (
+          <Alert
+            severity="error"
+            sx={{
+              borderRadius: 2,
+              py: 0.5,
+              alignItems: 'center',
+              border: (t) => `1px solid ${alpha(t.palette.error.main, 0.24)}`,
+            }}
+          >
+            {snapshot.error}
+          </Alert>
+        )}
         <Box
           sx={{
             display: 'grid',
@@ -632,9 +639,12 @@ function ProfileWorkspace({
               minHeight: 80,
               maxHeight: 220,
               overflow: 'auto',
-              borderRadius: 1,
+              borderRadius: 1.5,
               bgcolor: 'action.hover',
-              fontFamily: 'monospace',
+              fontFamily: reverseProxyMonoFont,
+              fontSize: 12.5,
+              lineHeight: 1.55,
+              fontVariantNumeric: 'tabular-nums',
               userSelect: 'text',
             }}
           >
@@ -745,6 +755,6 @@ function ProfileWorkspace({
           )}
         </DialogActions>
       </Dialog>
-    </ThemeProvider>
+    </>
   )
 }

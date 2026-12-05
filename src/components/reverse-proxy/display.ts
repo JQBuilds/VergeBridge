@@ -1,5 +1,8 @@
 import type { Theme } from '@mui/material/styles'
 
+export const reverseProxyMonoFont =
+  "'Cascadia Mono', 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace"
+
 export const reverseProxyCard = {
   p: 2,
   minWidth: 0,
