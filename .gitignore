@@ -25,3 +25,8 @@ spb-engine/dist/
 spb-engine/__pycache__/
 spb-engine/.pytest_cache/
 
+
+# Local release bundles, logo candidates, and signing keys
+releases/
+.secrets/
+assets/branding/logo-candidates/
