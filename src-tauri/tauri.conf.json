@@ -1,0 +1,60 @@
+{
+  "version": "1.0.0",
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "active": true,
+    "longDescription": "VergeBridge — Clash Verge Rev with embedded SSH Reverse Proxy Bridge",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": ["resources"],
+    "publisher": "JQBuilds",
+    "externalBin": ["sidecar/verge-mihomo", "sidecar/verge-mihomo-alpha", "sidecar/spb-engine"],
+    "copyright": "GNU General Public License v3.0",
+    "category": "DeveloperTool",
+    "shortDescription": "VergeBridge",
+    "createUpdaterArtifacts": true
+  },
+  "build": {
+    "beforeBuildCommand": "pnpm run web:build",
+    "frontendDist": "../dist",
+    "beforeDevCommand": "pnpm run web:dev",
+    "devUrl": "http://localhost:3000/",
+    "removeUnusedCommands": true
+  },
+  "productName": "VergeBridge",
+  "identifier": "io.github.jqbuilds.vergebridge",
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU0NDUwODFEMTA3RTNBMUYKUldRZk9uNFFIUWhGVkpvY3dUTGRBYWRITlRDbHcwdTZtZmwzM1daNXgxRUZWK21UNUVaTHFLVFkK",
+      "endpoints": [
+        "https://github.com/JQBuilds/VergeBridge/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    },
+    "deep-link": {
+      "desktop": {
+        "schemes": ["clash", "clash-verge", "vergebridge"]
+      }
+    }
+  },
+  "app": {
+    "security": {
+      "capabilities": ["desktop-capability", "migrated"],
+      "assetProtocol": {
+        "enable": true,
+        "scope": {
+          "allow": ["**"],
+          "requireLiteralLeadingDot": false
+        }
+      },
+      "csp": null
+    }
+  }
+}
