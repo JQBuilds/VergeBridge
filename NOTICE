@@ -1,0 +1,21 @@
+VergeBridge
+Copyright (C) 2026 JQBuilds
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+Upstream Attributions
+---------------------
+1. Clash Verge Rev (v2.5.10)
+   https://github.com/clash-verge-rev/clash-verge-rev
+   Licensed under GPL-3.0-only.
+   VergeBridge is built on top of the Clash Verge Rev desktop architecture
+   (Tauri v2, Rust core, React + MUI frontend, Mihomo sidecar integration).
+
+2. SSH Proxy Bridge
+   https://github.com/JQBuilds/SSHProxyBridge
+   Original SSH reverse-tunnel proxy bridge engine (Paramiko tunnel, loopback
+   fixed-port relay, domestic mirror bypass routing, remote IDE/agent proxy
+   sync, and Linux mirror manager) embedded as the `spb-engine` sidecar.
