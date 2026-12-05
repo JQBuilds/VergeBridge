@@ -2,6 +2,7 @@
   "components": {
     "navigation": {
       "tabs": {
+        "reverseProxy": "Ters vekil",
         "home": "Ana Sayfa",
         "proxies": "Vekil'ler",
         "profiles": "Profiller",

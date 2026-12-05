@@ -262,7 +262,7 @@ export default defineConfig([
   },
   {
     files: ['src/services/cmds.ts'],
-    rules: ipcBoundaryRules({ allowCommands: true }),
+    rules: ipcBoundaryRules({ allowCommands: true, allowInvoke: true }),
   },
   {
     files: ['src/services/bindings.ts'],

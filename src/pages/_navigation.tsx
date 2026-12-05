@@ -5,6 +5,7 @@ import LanguageOutlinedIcon from '@mui/icons-material/LanguageOutlined'
 import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
 import SubjectOutlinedIcon from '@mui/icons-material/SubjectOutlined'
+import SwapHorizOutlinedIcon from '@mui/icons-material/SwapHorizOutlined'
 import WifiOutlinedIcon from '@mui/icons-material/WifiOutlined'
 import { type ComponentType, type ReactNode } from 'react'
 
@@ -23,6 +24,7 @@ import HomePage from './home'
 import LogsPage from './logs'
 import ProfilePage from './profiles'
 import ProxyPage from './proxies'
+import ReverseProxyPage from './reverse-proxy'
 import RulesPage from './rules'
 import SettingPage from './settings'
 import UnlockPage from './unlock'
@@ -69,6 +71,14 @@ export const navItems: NavigationItem[] = [
     ...navigationItems.unlock,
     icon: [<LockOpenOutlinedIcon key="mui" />, <UnlockSvg key="svg" />],
     Component: UnlockPage,
+  },
+  {
+    ...navigationItems.reverseProxy,
+    icon: [
+      <SwapHorizOutlinedIcon key="mui" />,
+      <SwapHorizOutlinedIcon key="clean" />,
+    ],
+    Component: ReverseProxyPage,
   },
   {
     ...navigationItems.settings,

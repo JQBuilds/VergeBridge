@@ -1,14 +1,13 @@
 import { DragDropProvider, KeyboardSensor, PointerSensor } from '@dnd-kit/react'
-import { Box, List, Menu, MenuItem, SvgIcon } from '@mui/material'
-import { useCallback, useState } from 'react'
+import { Box, List, Menu, MenuItem, Typography } from '@mui/material'
+import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import iconDark from '@/assets/image/icon_dark.svg?react'
-import iconLight from '@/assets/image/icon_light.svg?react'
-import LogoSvg from '@/assets/image/logo.svg?react'
+import vergeBridgeLogo from '@/assets/image/vergebridge-logo.png'
 import { useVerge } from '@/hooks/use-verge'
 import { useNavMenuOrder } from '@/pages/_layout/hooks'
 import { navItems } from '@/pages/_navigation'
+import { navigationItems } from '@/pages/_navigation-meta'
 
 import { SortableItem } from '../base'
 
@@ -19,19 +18,33 @@ import { UpdateButton } from './update-button'
 type MenuContextPosition = { top: number; left: number }
 
 interface LayoutSidebarProps {
-  isDark: boolean
   isCollapsed: boolean
 }
 
 const SENSORS = [PointerSensor, KeyboardSensor]
 
 export const LayoutSidebar = (props: LayoutSidebarProps) => {
-  const { isDark, isCollapsed } = props
+  const { isCollapsed } = props
   const { t } = useTranslation()
   const { verge, mutateVerge, patchVerge } = useVerge()
   const [menuUnlocked, setMenuUnlocked] = useState(false)
   const [menuContextPosition, setMenuContextPosition] =
     useState<MenuContextPosition | null>(null)
+
+  const menuOrderWithReverseProxy = useMemo(() => {
+    const savedOrder = verge?.menu_order
+    const reverseProxyPath = navigationItems.reverseProxy.path
+    const settingsPath = navigationItems.settings.path
+    if (
+      !savedOrder?.includes(settingsPath) ||
+      savedOrder.includes(reverseProxyPath)
+    ) {
+      return savedOrder
+    }
+    const order = [...savedOrder]
+    order.splice(order.indexOf(settingsPath), 0, reverseProxyPath)
+    return order
+  }, [verge?.menu_order])
 
   const handleMenuOrderOptimisticUpdate = useCallback(
     (order: string[]) => {
@@ -57,7 +70,7 @@ export const LayoutSidebar = (props: LayoutSidebarProps) => {
   } = useNavMenuOrder({
     enabled: menuUnlocked,
     items: navItems,
-    storedOrder: verge?.menu_order,
+    storedOrder: menuOrderWithReverseProxy,
     onOptimisticUpdate: handleMenuOrderOptimisticUpdate,
     onPersist: handleMenuOrderPersist,
   })
@@ -130,21 +143,20 @@ export const LayoutSidebar = (props: LayoutSidebarProps) => {
           style={{
             height: '27px',
             display: 'flex',
-            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 5,
           }}
         >
-          <SvgIcon
-            component={isDark ? iconDark : iconLight}
-            style={{
-              height: '36px',
-              width: '36px',
-              marginTop: '-3px',
-              marginRight: '5px',
-              marginLeft: '-3px',
-            }}
-            inheritViewBox
+          <img
+            src={vergeBridgeLogo}
+            alt={isCollapsed ? 'VergeBridge' : ''}
+            style={{ width: 34, height: 34, objectFit: 'contain' }}
           />
-          <LogoSvg fill={isDark ? 'white' : 'black'} />
+          {!isCollapsed && (
+            <Typography component="span" sx={{ fontSize: 17, fontWeight: 700 }}>
+              VergeBridge
+            </Typography>
+          )}
         </div>
         <UpdateButton className="the-newbtn" />
       </div>

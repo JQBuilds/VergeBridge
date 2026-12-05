@@ -2,6 +2,7 @@
   "components": {
     "navigation": {
       "tabs": {
+        "reverseProxy": "リバースプロキシ",
         "home": "ホーム",
         "proxies": "プロキシ",
         "profiles": "プロファイル",

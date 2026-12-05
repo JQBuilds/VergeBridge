@@ -1,4 +1,4 @@
-import { Channel } from '@tauri-apps/api/core'
+import { Channel, invoke } from '@tauri-apps/api/core'
 import dayjs from 'dayjs'
 
 import { showNotice } from '@/services/notice-service'
@@ -16,6 +16,15 @@ import type {
   ProfilePatch,
   ProfileCreate,
 } from './bindings'
+
+export const getReverseProxyState = <Snapshot>() =>
+  invoke<Snapshot>('spb_get_state')
+
+export const requestReverseProxy = <Result>(path: string, body: object) =>
+  invoke<Result>('spb_request', { method: 'POST', path, body })
+
+export const getReverseProxyMixedPort = () =>
+  invoke<number>('spb_get_mixed_port')
 
 export type {
   RunningMode,

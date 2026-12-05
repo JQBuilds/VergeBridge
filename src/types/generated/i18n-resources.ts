@@ -210,6 +210,7 @@ export interface TranslationResources {
             logs: string
             profiles: string
             proxies: string
+            reverseProxy: string
             rules: string
             settings: string
             unlock: string
@@ -1251,6 +1252,158 @@ export interface TranslationResources {
         actionsGroupLabel: string
         title: string
       }
+      reverseProxy: {
+        actions: {
+          browse: string
+          cancel: string
+          close: string
+          connect: string
+          copySync: string
+          disable: string
+          disconnect: string
+          enable: string
+          save: string
+          saveProfile: string
+        }
+        connection: {
+          title: string
+        }
+        dialog: {
+          deleteMessage: string
+          deleteTitle: string
+          helpMessage: string
+          helpTitle: string
+          uninstallMessage: string
+          uninstallTitle: string
+        }
+        feedback: {
+          copied: string
+          imported: string
+          loading: string
+          saved: string
+          saveFirst: string
+          unavailable: string
+        }
+        fields: {
+          auth: string
+          host: string
+          keyAuth: string
+          keyPath: string
+          mixedPort: string
+          name: string
+          passphrase: string
+          password: string
+          passwordAuth: string
+          proxyHost: string
+          remotePort: string
+          sshPort: string
+          username: string
+        }
+        hostKey: {
+          accept: string
+          message: string
+          reject: string
+          title: string
+        }
+        localState: {
+          reachable: string
+          unknown: string
+          unreachable: string
+        }
+        log: {
+          clear: string
+          empty: string
+          more: string
+          test: string
+          title: string
+        }
+        mirrors: {
+          apply: string
+          backups: string
+          channels: string
+          confirmRestore: string
+          connectFirst: string
+          current: string
+          direct: string
+          edit: string
+          environment: string
+          envScope: string
+          inspect: string
+          manage: string
+          noBackups: string
+          noChanges: string
+          noEnvironment: string
+          pipUrl: string
+          preview: string
+          probe: string
+          probeResult: string
+          probeTitle: string
+          proxy: string
+          restore: string
+          restored: string
+          route: string
+          sample: string
+          scope: string
+          source: string
+          sources: string
+          title: string
+          url: string
+          userScope: string
+          useUrl: string
+        }
+        nodes: {
+          local: string
+          server: string
+          tunnel: string
+        }
+        policy: {
+          autoSync: string
+          domains: string
+          domainsHint: string
+          editorSync: string
+          profile: string
+          reconnect: string
+          reset: string
+          rules: string
+          smartRouting: string
+          stableRelay: string
+          title: string
+        }
+        profiles: {
+          defaultName: string
+          delete: string
+          import: string
+          new: string
+          title: string
+        }
+        proxy: {
+          adjust: string
+          autoSync: string
+          editorSync: string
+          fallback: string
+          probe: string
+          smartRouting: string
+          stableRelay: string
+          syncNow: string
+          title: string
+        }
+        state: {
+          connected: string
+          connecting: string
+          disconnected: string
+          enabled: string
+          reconnecting: string
+        }
+        telemetry: {
+          direct: string
+          fixed: string
+          history: string
+          standby: string
+          streams: string
+          totals: string
+          uptime: string
+        }
+      }
       sections: {
         appearance: {
           dark: string
@@ -1589,6 +1742,7 @@ export interface TranslationResources {
           noDisney: string
           originalsOnly: string
           pending: string
+          risky: string
           unsupportedRegion: string
           yes: string
         }

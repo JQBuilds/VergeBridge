@@ -2,6 +2,7 @@
   "components": {
     "navigation": {
       "tabs": {
+        "reverseProxy": "پراکسی معکوس",
         "home": "Home",
         "proxies": "پراکسی‌ها",
         "profiles": "پروفایل‌ها",

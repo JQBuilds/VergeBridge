@@ -2,6 +2,7 @@
   "components": {
     "navigation": {
       "tabs": {
+        "reverseProxy": "리버스 프록시",
         "home": "홈",
         "proxies": "프록시",
         "profiles": "프로필",

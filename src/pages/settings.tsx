@@ -1,10 +1,13 @@
 import { GitHub, HelpOutlineRounded, Telegram } from '@mui/icons-material'
 import { Box, ButtonGroup, IconButton, Grid } from '@mui/material'
 import { useLockFn } from 'ahooks'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 
 import { BasePage } from '@/components/base'
 import SettingClash from '@/components/setting/setting-clash'
+import SettingReverseProxy from '@/components/setting/setting-reverse-proxy'
 import SettingSystem from '@/components/setting/setting-system'
 import SettingVergeAdvanced from '@/components/setting/setting-verge-advanced'
 import SettingVergeBasic from '@/components/setting/setting-verge-basic'
@@ -14,15 +17,20 @@ import { openExternalUrl } from '@/utils/open-external-url'
 
 const SettingPage = () => {
   const { t } = useTranslation()
+  const { hash } = useLocation()
+  const reverseProxyCardRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (hash === '#reverse-proxy-settings') {
+      reverseProxyCardRef.current?.scrollIntoView({ block: 'start' })
+    }
+  }, [hash])
 
   const onError = (err: any) => {
     showNotice.error(err)
   }
 
   const toGithubRepo = useLockFn(() =>
-    openExternalUrl('https://github.com/clash-verge-rev/clash-verge-rev').catch(
-      onError,
-    ),
+    openExternalUrl('https://github.com/JQBuilds/VergeBridge').catch(onError),
   )
 
   const toGithubDoc = useLockFn(() =>
@@ -92,6 +100,17 @@ const SettingPage = () => {
             }}
           >
             <SettingClash onError={onError} />
+          </Box>
+          <Box
+            id="reverse-proxy-settings"
+            ref={reverseProxyCardRef}
+            sx={{
+              borderRadius: 2,
+              marginTop: 1.5,
+              backgroundColor: isDark ? '#282a36' : '#ffffff',
+            }}
+          >
+            <SettingReverseProxy onError={onError} />
           </Box>
         </Grid>
         <Grid size={6}>

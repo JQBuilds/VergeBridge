@@ -1,4 +1,156 @@
 {
+  "reverseProxy": {
+    "nodes": {
+      "server": "Remote server",
+      "tunnel": "Reverse tunnel",
+      "local": "Local proxy"
+    },
+    "state": {
+      "disconnected": "Disconnected",
+      "connecting": "Connecting",
+      "connected": "SSH connected",
+      "enabled": "Proxy on",
+      "reconnecting": "Reconnecting"
+    },
+    "localState": {
+      "unknown": "Port not checked",
+      "reachable": "Local proxy reachable",
+      "unreachable": "Local proxy unreachable"
+    },
+    "telemetry": {
+      "standby": "Standby",
+      "fixed": "Fixed entry · tunnel :{{port}}",
+      "direct": "Direct tunnel",
+      "history": "Upload and download throughput over the last 30 seconds",
+      "streams": "Active streams {{count}}",
+      "totals": "Total ↑ {{up}} B ↓ {{down}} B",
+      "uptime": "Uptime {{duration}}"
+    },
+    "profiles": {
+      "title": "Servers",
+      "defaultName": "My server",
+      "new": "New profile",
+      "import": "Import SSH config",
+      "delete": "Delete server"
+    },
+    "connection": {
+      "title": "Server connection"
+    },
+    "fields": {
+      "name": "Profile name",
+      "username": "SSH username",
+      "host": "Server address",
+      "sshPort": "SSH port",
+      "auth": "Authentication",
+      "passwordAuth": "Password",
+      "keyAuth": "SSH key / Agent",
+      "password": "Login password",
+      "passphrase": "Key passphrase",
+      "keyPath": "Private key file",
+      "proxyHost": "Local proxy address",
+      "mixedPort": "HTTP / Mixed port",
+      "remotePort": "Server proxy port"
+    },
+    "proxy": {
+      "title": "Proxy settings",
+      "autoSync": "Auto-sync",
+      "syncNow": "Sync mixed port",
+      "probe": "Check port",
+      "fallback": "45 s automatic fallback",
+      "smartRouting": "Direct to domestic mirrors",
+      "stableRelay": "Fixed entry",
+      "editorSync": "Editor sync",
+      "adjust": "Adjust policies"
+    },
+    "actions": {
+      "save": "Save",
+      "saveProfile": "Save profile",
+      "browse": "Browse",
+      "connect": "Connect to server",
+      "enable": "Enable proxy",
+      "disable": "Restore direct access",
+      "copySync": "Copy sync command",
+      "disconnect": "Disconnect SSH",
+      "cancel": "Cancel",
+      "close": "Close"
+    },
+    "log": {
+      "title": "Connection activity",
+      "test": "Test internet access",
+      "more": "More actions",
+      "clear": "Clear logs",
+      "empty": "No connection activity yet."
+    },
+    "dialog": {
+      "deleteTitle": "Delete current profile",
+      "deleteMessage": "Delete the saved server profile “{{name}}”?",
+      "uninstallTitle": "Remove automatic server configuration",
+      "uninstallMessage": "Remove the Bash startup hook from the connected server and restore direct access?",
+      "helpTitle": "Instructions",
+      "helpMessage": "Connect over SSH, check the local proxy port, then enable the proxy. Run this command in an existing Bash shell on the remote server to synchronize its proxy settings. If the bridge stops renewing the lease, synchronized shells restore direct access after 45 seconds at the next prompt."
+    },
+    "feedback": {
+      "unavailable": "Reverse Proxy is unavailable. {{error}}",
+      "loading": "Loading Reverse Proxy",
+      "saved": "Profile saved.",
+      "imported": "Imported {{added}} · duplicates {{duplicates}} · skipped {{skipped}}",
+      "copied": "Sync command copied.",
+      "saveFirst": "Save a server profile before adjusting its policies."
+    },
+    "policy": {
+      "title": "Reverse Proxy",
+      "profile": "Server profile",
+      "autoSync": "Automatically sync the local mixed port",
+      "smartRouting": "Direct access to domestic mirrors",
+      "stableRelay": "Fixed proxy entry (no restart for long-running processes)",
+      "editorSync": "Also configure VS Code / Codex / Antigravity",
+      "rules": "Routing rules",
+      "domains": "Direct domains",
+      "domainsHint": "Enter domains or IP addresses separated by commas or newlines.",
+      "reset": "Reset to default",
+      "reconnect": "Policy saved. Reconnect SSH to use it for the current session."
+    },
+    "hostKey": {
+      "title": "Verify SSH host key",
+      "message": "Compare the fingerprint for {{host}} with a trusted copy before accepting it.",
+      "reject": "Reject",
+      "accept": "Accept and connect"
+    },
+    "mirrors": {
+      "title": "Mirror manager",
+      "manage": "Manage",
+      "connectFirst": "Connect to the server over SSH to manage mirrors.",
+      "environment": "Python environment",
+      "noEnvironment": "No Python environments were found.",
+      "inspect": "Inspect",
+      "sources": "Configured sources",
+      "source": "Source",
+      "url": "URL",
+      "route": "Route / configuration",
+      "useUrl": "Use for probe",
+      "probeTitle": "Connectivity and speed",
+      "probe": "Probe",
+      "current": "Current route",
+      "direct": "Direct",
+      "proxy": "Through proxy",
+      "sample": "Download up to 256 KB for a speed sample",
+      "probeResult": "HTTP {{status}} · First byte {{first}} s · Total {{total}} s · {{bytes}} B · {{speed}} KB/s",
+      "edit": "Edit pip or Conda sources",
+      "scope": "Configuration scope",
+      "userScope": "User",
+      "envScope": "Environment",
+      "pipUrl": "pip index URL (HTTPS)",
+      "channels": "Conda channels (one per line)",
+      "preview": "Preview diff",
+      "apply": "Apply changes",
+      "noChanges": "No changes.",
+      "backups": "Configuration backups",
+      "noBackups": "No configuration backups yet.",
+      "restore": "Restore",
+      "confirmRestore": "Confirm restore",
+      "restored": "Restored"
+    }
+  },
   "page": {
     "actions": {
       "manual": "راهنما",

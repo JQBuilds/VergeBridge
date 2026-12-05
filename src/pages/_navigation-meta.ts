@@ -18,6 +18,10 @@ export const navigationItems = {
     label: 'layout.components.navigation.tabs.unlock',
     path: '/unlock',
   },
+  reverseProxy: {
+    label: 'layout.components.navigation.tabs.reverseProxy',
+    path: '/reverse-proxy',
+  },
   settings: {
     label: 'layout.components.navigation.tabs.settings',
     path: '/settings',

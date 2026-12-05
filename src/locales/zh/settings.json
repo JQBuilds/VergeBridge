@@ -1,4 +1,156 @@
 {
+  "reverseProxy": {
+    "nodes": {
+      "server": "远程服务器",
+      "tunnel": "反向隧道",
+      "local": "本机代理"
+    },
+    "state": {
+      "disconnected": "未连接",
+      "connecting": "正在连接",
+      "connected": "SSH 已连接",
+      "enabled": "代理已开启",
+      "reconnecting": "正在重连"
+    },
+    "localState": {
+      "unknown": "端口未检测",
+      "reachable": "本机代理可达",
+      "unreachable": "本机代理不可达"
+    },
+    "telemetry": {
+      "standby": "待机",
+      "fixed": "固定入口 · 隧道 :{{port}}",
+      "direct": "直连隧道",
+      "history": "过去 30 秒的上传和下载速率",
+      "streams": "活动流 {{count}}",
+      "totals": "累计 ↑ {{up}} B ↓ {{down}} B",
+      "uptime": "运行 {{duration}}"
+    },
+    "profiles": {
+      "title": "服务器",
+      "defaultName": "我的服务器",
+      "new": "新建配置",
+      "import": "导入配置",
+      "delete": "删除服务器"
+    },
+    "connection": {
+      "title": "服务器连接"
+    },
+    "fields": {
+      "name": "配置名称",
+      "username": "SSH 用户名",
+      "host": "服务器地址",
+      "sshPort": "SSH 端口",
+      "auth": "登录方式",
+      "passwordAuth": "密码登录",
+      "keyAuth": "SSH 密钥 / Agent",
+      "password": "登录密码",
+      "passphrase": "密钥口令",
+      "keyPath": "私钥文件",
+      "proxyHost": "本机代理地址",
+      "mixedPort": "HTTP / Mixed 端口",
+      "remotePort": "服务器代理端口"
+    },
+    "proxy": {
+      "title": "代理设置",
+      "autoSync": "自动同步",
+      "syncNow": "同步混合端口",
+      "probe": "检测端口",
+      "fallback": "45s 自动回退",
+      "smartRouting": "国内直连",
+      "stableRelay": "固定入口",
+      "editorSync": "编辑器同步",
+      "adjust": "调整策略"
+    },
+    "actions": {
+      "save": "保存",
+      "saveProfile": "保存配置",
+      "browse": "浏览",
+      "connect": "连接服务器",
+      "enable": "开启代理",
+      "disable": "恢复直连",
+      "copySync": "复制同步命令",
+      "disconnect": "断开 SSH",
+      "cancel": "取消",
+      "close": "关闭"
+    },
+    "log": {
+      "title": "连接动态",
+      "test": "测试外网",
+      "more": "更多操作",
+      "clear": "清空日志",
+      "empty": "暂无连接动态。"
+    },
+    "dialog": {
+      "deleteTitle": "删除当前配置",
+      "deleteMessage": "删除已保存的服务器配置「{{name}}」？",
+      "uninstallTitle": "移除服务器自动配置",
+      "uninstallMessage": "从当前服务器移除 Bash 自动同步入口并恢复直连？",
+      "helpTitle": "使用说明",
+      "helpMessage": "连接 SSH 后检测本机代理端口，再开启代理。在服务器上已打开的 Bash 终端执行以下命令以同步代理设置。租约停止续期后，已同步的终端将在 45 秒后于下次出现提示符时恢复直连。"
+    },
+    "feedback": {
+      "unavailable": "反向代理服务不可用。{{error}}",
+      "loading": "正在加载反向代理",
+      "saved": "配置已保存。",
+      "imported": "已导入 {{added}} · 重复 {{duplicates}} · 跳过 {{skipped}}",
+      "copied": "已复制同步命令。",
+      "saveFirst": "请先保存服务器配置，再调整该服务器的策略。"
+    },
+    "policy": {
+      "title": "反向代理",
+      "profile": "服务器配置",
+      "autoSync": "自动同步本机混合端口",
+      "smartRouting": "国内镜像直连",
+      "stableRelay": "固定代理入口（常驻进程免重启）",
+      "editorSync": "同时配置 VS Code / Codex / Antigravity",
+      "rules": "分流规则",
+      "domains": "直连域名",
+      "domainsHint": "请输入域名或 IP，每项用逗号或换行分隔。",
+      "reset": "恢复默认规则",
+      "reconnect": "策略已保存。重新连接 SSH 后生效。"
+    },
+    "hostKey": {
+      "title": "验证 SSH 主机密钥",
+      "message": "接受前，请通过可信渠道核对 {{host}} 的指纹。",
+      "reject": "拒绝",
+      "accept": "接受并连接"
+    },
+    "mirrors": {
+      "title": "镜像源管理",
+      "manage": "管理",
+      "connectFirst": "请先通过 SSH 连接服务器，再管理镜像源。",
+      "environment": "Python 环境",
+      "noEnvironment": "未发现 Python 环境。",
+      "inspect": "检查",
+      "sources": "已配置的镜像源",
+      "source": "镜像源",
+      "url": "源地址",
+      "route": "线路 / 配置",
+      "useUrl": "用于检测",
+      "probeTitle": "连通性与速度",
+      "probe": "检测",
+      "current": "当前线路",
+      "direct": "强制直连",
+      "proxy": "强制代理",
+      "sample": "采样下载最多 256 KB 以测速",
+      "probeResult": "HTTP {{status}} · 首字节 {{first}} 秒 · 总计 {{total}} 秒 · {{bytes}} B · {{speed}} KB/s",
+      "edit": "修改 pip 或 Conda 镜像源",
+      "scope": "配置范围",
+      "userScope": "用户级",
+      "envScope": "环境级",
+      "pipUrl": "pip 索引地址（HTTPS）",
+      "channels": "Conda 频道（每行一个）",
+      "preview": "预览差异",
+      "apply": "应用更改",
+      "noChanges": "无差异。",
+      "backups": "配置备份",
+      "noBackups": "暂无配置备份。",
+      "restore": "恢复",
+      "confirmRestore": "确认恢复",
+      "restored": "已恢复"
+    }
+  },
   "page": {
     "actions": {
       "manual": "使用手册",

@@ -2,6 +2,7 @@
   "components": {
     "navigation": {
       "tabs": {
+        "reverseProxy": "反向代理",
         "home": "首 頁",
         "proxies": "代 理",
         "profiles": "訂 閱",

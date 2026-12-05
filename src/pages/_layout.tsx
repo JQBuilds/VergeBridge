@@ -37,7 +37,6 @@ const OS = getSystem()
 
 const Layout = () => {
   const mode = useThemeMode()
-  const isDark = mode !== 'light'
   const { t } = useTranslation()
   const { theme } = useCustomTheme()
   const { verge } = useVerge()
@@ -160,7 +159,7 @@ const Layout = () => {
         {customTitlebar}
 
         <div className="layout-content">
-          <LayoutSidebar isDark={isDark} isCollapsed={navCollapsed} />
+          <LayoutSidebar isCollapsed={navCollapsed} />
 
           <div className="layout-content__right">
             <div className="the-bar"></div>
