@@ -15,6 +15,7 @@ import {
 } from '@/services/cmds'
 import { mutate } from '@/services/mutate'
 import { showNotice } from '@/services/notice-service'
+import { setCacheData } from '@/services/query-client'
 import { checkUpdateSafe as checkUpdate } from '@/services/update'
 import { version } from '@root/package.json'
 
@@ -47,6 +48,7 @@ const SettingVergeAdvanced = ({ onError: _ }: Props) => {
   const onCheckUpdate = async () => {
     try {
       const info = await checkUpdate()
+      setCacheData(['checkUpdate'], info)
       updateLastCheckTime()
       if (!info?.available) {
         showNotice.success(

@@ -235,7 +235,7 @@ export function UpdateViewer({ ref }: { ref?: Ref<DialogRef> }) {
   }, [updateInfo])
 
   const onUpdate = useLockFn(async () => {
-    if (!updateInfo?.body) return
+    if (!updateInfo?.version) return
     if (breakChangeFlag) {
       showNotice.error('settings.modals.update.messages.breakChangeError')
       return
@@ -327,9 +327,10 @@ export function UpdateViewer({ ref }: { ref?: Ref<DialogRef> }) {
             size="small"
             sx={{ whiteSpace: 'nowrap' }}
             onClick={() => {
-              openUrlWithNotice(
-                `https://github.com/clash-verge-rev/clash-verge-rev/releases/tag/v${updateInfo?.version}`,
-              )
+              const releaseUrl = updateInfo?.version
+                ? `https://github.com/JQBuilds/VergeBridge/releases/tag/v${updateInfo.version}`
+                : 'https://github.com/JQBuilds/VergeBridge/releases/latest'
+              openUrlWithNotice(releaseUrl)
             }}
           >
             {t('settings.modals.update.actions.goToRelease')}
