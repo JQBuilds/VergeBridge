@@ -1,6 +1,6 @@
 use std::{
     env,
-    io::{BufRead, BufReader, Read as _},
+    io::{BufRead as _, BufReader, Read as _},
     path::PathBuf,
     process::{Child, Command, Stdio},
     sync::OnceLock,
@@ -141,11 +141,15 @@ impl EngineProcess {
             use std::os::windows::process::CommandExt as _;
             command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         }
-        let mut child = command
+        let child = command
             .spawn()
             .map_err(|e| format!("Could not start {}: {e}", binary.display()))?;
-        let stdout = child.stdout.take().expect("sidecar stdout is piped");
-        let startup = StartupChild(Some(child));
+        let mut startup = StartupChild(Some(child));
+        let stdout = startup
+            .0
+            .as_mut()
+            .and_then(|child| child.stdout.take())
+            .ok_or_else(|| "The sidecar stdout pipe is unavailable".to_owned())?;
         let read = tokio::task::spawn_blocking(move || -> Result<u16, String> {
             let mut line = String::new();
             BufReader::new(stdout.take(4096))
@@ -163,7 +167,7 @@ impl EngineProcess {
             .map_err(|_| "Timed out waiting for the reverse proxy engine".to_owned())?
             .map_err(|e| e.to_string())??;
         Ok(Self {
-            child: startup.into_child(),
+            child: startup.into_child()?,
             endpoint: Endpoint { client, port, token },
         })
     }
@@ -193,8 +197,10 @@ impl EngineProcess {
 struct StartupChild(Option<Child>);
 
 impl StartupChild {
-    fn into_child(mut self) -> Child {
-        self.0.take().expect("startup owns the sidecar")
+    fn into_child(mut self) -> Result<Child, String> {
+        self.0
+            .take()
+            .ok_or_else(|| "The startup sidecar is unavailable".to_owned())
     }
 }
 
