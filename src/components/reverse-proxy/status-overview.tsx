@@ -34,10 +34,12 @@ const formatDuration = (seconds: number) =>
 export function StatusOverview({
   snapshot,
   server,
+  tunnel,
   proxy,
 }: {
   snapshot: ReverseProxySnapshot
   server: string
+  tunnel?: string
   proxy: string
 }) {
   const { t, i18n } = useTranslation()
@@ -87,7 +89,7 @@ export function StatusOverview({
     {
       key: 'tunnel',
       label: t('settings.reverseProxy.nodes.tunnel'),
-      value: remotePort ? formatEndpoint('127.0.0.1', remotePort) : '—',
+      value: tunnel ?? (remotePort ? formatEndpoint('127.0.0.1', remotePort) : '—'),
       status: t(
         state === 'enabled'
           ? 'settings.reverseProxy.state.enabled'

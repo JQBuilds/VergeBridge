@@ -1,4 +1,14 @@
-import { MoreVert } from '@mui/icons-material'
+import {
+  AddRounded,
+  ContentCopyRounded,
+  DeleteOutlineRounded,
+  FileUploadOutlined,
+  HelpOutlineRounded,
+  MoreHoriz,
+  PublicRounded,
+  SyncRounded,
+  TuneRounded,
+} from '@mui/icons-material'
 import {
   Alert,
   Box,
@@ -10,20 +20,19 @@ import {
   DialogContentText,
   DialogTitle,
   IconButton,
-  List,
-  ListItemButton,
-  ListItemText,
   Menu,
   MenuItem,
   Stack,
   TextField,
+  Tooltip,
   Typography,
   alpha,
+  useTheme,
 } from '@mui/material'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { open } from '@tauri-apps/plugin-dialog'
 import { useLockFn } from 'ahooks'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearchParams } from 'react-router'
 
@@ -105,6 +114,8 @@ function ProfileWorkspace({
   unavailable: boolean
 }) {
   const { t, i18n } = useTranslation()
+  const theme = useTheme()
+  const isDark = theme.palette.mode === 'dark'
   const navigate = useNavigate()
   const [edits, setEdits] = useState<Partial<ReverseProxyProfile>>({})
   const [secret, setSecret] = useState('')
@@ -239,56 +250,282 @@ function ProfileWorkspace({
   const local = snapshot.proxyHost
     ? formatEndpoint(snapshot.proxyHost, snapshot.proxyPort)
     : formatEndpoint(draft.proxy_host, effectivePort)
+  const tunnel = formatEndpoint(
+    '127.0.0.1',
+    snapshot.remotePort ?? draft.remote_port,
+  )
   const canDelete = !!profile && state === 'disconnected' && !blocked
   const date = new Intl.DateTimeFormat(i18n.language, { timeStyle: 'medium' })
   const logOccurrences = new Map<string, number>()
   const title =
     confirmation && t(`settings.reverseProxy.dialog.${confirmation}Title`)
 
+  const softInputSx = {
+    '& .MuiOutlinedInput-root': {
+      borderRadius: 1.5,
+      fontSize: 13.5,
+      fontVariantNumeric: 'tabular-nums',
+      bgcolor: alpha(theme.palette.action.hover, isDark ? 0.32 : 0.45),
+      '& fieldset': {
+        borderColor: alpha(theme.palette.divider, isDark ? 0.55 : 0.7),
+      },
+      '&:hover fieldset': {
+        borderColor: alpha(theme.palette.text.secondary, 0.45),
+      },
+      '&.Mui-focused': {
+        bgcolor: isDark ? alpha('#ffffff', 0.04) : '#ffffff',
+      },
+    },
+    '& .MuiInputBase-input': {
+      py: 0.85,
+      px: 1.25,
+    },
+  }
+
+  const labeledField = (label: string, control: ReactNode) => (
+    <Box sx={{ minWidth: 0 }}>
+      <Typography
+        variant="caption"
+        color="text.secondary"
+        sx={{ display: 'block', mb: 0.45, fontSize: 12, fontWeight: 500 }}
+      >
+        {label}
+      </Typography>
+      {control}
+    </Box>
+  )
+
   const field = (
     key: 'name' | 'username' | 'host' | 'proxy_host' | 'key_path',
     label: string,
-  ) => (
-    <TextField
-      fullWidth
-      size="small"
-      disabled={busy}
-      label={label}
-      value={draft[key]}
-      onChange={(event) => update(key, event.target.value)}
-    />
-  )
+  ) =>
+    labeledField(
+      label,
+      <TextField
+        fullWidth
+        size="small"
+        disabled={busy}
+        value={draft[key]}
+        sx={softInputSx}
+        onChange={(event) => update(key, event.target.value)}
+      />,
+    )
+
   const portField = (
     key: 'port' | 'proxy_port' | 'remote_port',
     label: string,
     auto = false,
-  ) => (
-    <TextField
-      fullWidth
+  ) =>
+    labeledField(
+      label,
+      <TextField
+        fullWidth
+        size="small"
+        type="number"
+        disabled={auto || busy}
+        value={(auto ? effectivePort : draft[key]) || ''}
+        sx={softInputSx}
+        slotProps={{
+          htmlInput: {
+            min: key === 'remote_port' ? 1024 : 1,
+            max: 65535,
+            step: 1,
+          },
+        }}
+        onChange={(event) => update(key, Number(event.target.value))}
+      />,
+    )
+
+  const policyChip = (label: string, active: boolean) => (
+    <Chip
       size="small"
-      type="number"
       label={label}
-      disabled={auto || busy}
-      value={(auto ? effectivePort : draft[key]) || ''}
-      slotProps={{
-        htmlInput: {
-          min: key === 'remote_port' ? 1024 : 1,
-          max: 65535,
-          step: 1,
-        },
+      sx={{
+        height: 24,
+        borderRadius: 1.5,
+        fontSize: 12,
+        fontWeight: active ? 600 : 500,
+        bgcolor: active
+          ? alpha(theme.palette.primary.main, isDark ? 0.18 : 0.1)
+          : alpha(theme.palette.action.hover, isDark ? 0.25 : 0.45),
+        color: active ? 'primary.main' : 'text.secondary',
+        border: `1px solid ${
+          active
+            ? alpha(theme.palette.primary.main, isDark ? 0.32 : 0.24)
+            : alpha(theme.palette.divider, 0.65)
+        }`,
       }}
-      onChange={(event) => update(key, Number(event.target.value))}
     />
   )
 
   return (
     <>
       <Stack spacing={1.5}>
+        <Stack
+          direction="row"
+          sx={{
+            ...reverseProxyCard,
+            px: 1.5,
+            py: 0.9,
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 1,
+          }}
+        >
+          <Stack
+            direction="row"
+            spacing={0.75}
+            sx={{ alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}
+          >
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ fontWeight: 600, fontSize: 12, mr: 0.25 }}
+            >
+              {t('settings.reverseProxy.profiles.title')}
+            </Typography>
+            <Chip
+              size="small"
+              label={profiles.length}
+              sx={{
+                height: 20,
+                fontSize: 11,
+                fontWeight: 600,
+                mr: 0.5,
+                bgcolor: alpha(
+                  theme.palette.text.secondary,
+                  isDark ? 0.16 : 0.09,
+                ),
+              }}
+            />
+            {profiles.map((item) => {
+              const selected = profile?.id === item.id
+              const isActive = snapshot.activeProfileId === item.id
+              return (
+                <Tooltip
+                  key={item.id}
+                  title={formatEndpoint(item.host, item.port)}
+                  placement="top"
+                >
+                  <Button
+                    size="small"
+                    disabled={busy}
+                    onClick={() => select(item.id)}
+                    sx={{
+                      px: 1.25,
+                      py: 0.35,
+                      minWidth: 0,
+                      borderRadius: 1.5,
+                      textTransform: 'none',
+                      fontSize: 13,
+                      fontWeight: selected ? 600 : 500,
+                      color: selected ? 'primary.main' : 'text.primary',
+                      bgcolor: selected
+                        ? alpha(theme.palette.primary.main, isDark ? 0.18 : 0.1)
+                        : 'transparent',
+                      border: `1px solid ${
+                        selected
+                          ? alpha(
+                              theme.palette.primary.main,
+                              isDark ? 0.35 : 0.28,
+                            )
+                          : alpha(theme.palette.divider, 0.7)
+                      }`,
+                      '&:hover': {
+                        bgcolor: selected
+                          ? alpha(
+                              theme.palette.primary.main,
+                              isDark ? 0.24 : 0.14,
+                            )
+                          : alpha(theme.palette.action.hover, 0.7),
+                      },
+                    }}
+                  >
+                    {isActive && (
+                      <Box
+                        sx={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: '50%',
+                          bgcolor: 'success.main',
+                          mr: 0.75,
+                          flexShrink: 0,
+                        }}
+                      />
+                    )}
+                    {item.name}
+                  </Button>
+                </Tooltip>
+              )
+            })}
+            {!profile && (
+              <Chip
+                size="small"
+                color="primary"
+                variant="outlined"
+                label={t('settings.reverseProxy.profiles.new')}
+                sx={{ height: 26, borderRadius: 1.5, fontWeight: 600 }}
+              />
+            )}
+          </Stack>
+
+          <Stack
+            direction="row"
+            spacing={0.5}
+            sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+          >
+            <Button
+              size="small"
+              startIcon={<AddRounded sx={{ fontSize: 16 }} />}
+              disabled={busy}
+              onClick={() => {
+                select('')
+                setEdits({})
+                setSecret('')
+              }}
+              sx={{ textTransform: 'none', borderRadius: 1.5, px: 1 }}
+            >
+              {t('settings.reverseProxy.profiles.new')}
+            </Button>
+            <Button
+              size="small"
+              startIcon={<FileUploadOutlined sx={{ fontSize: 16 }} />}
+              disabled={blocked}
+              onClick={() => void run(importProfiles, false)}
+              sx={{ textTransform: 'none', borderRadius: 1.5, px: 1 }}
+            >
+              {t('settings.reverseProxy.profiles.import')}
+            </Button>
+            <Button
+              size="small"
+              color="error"
+              startIcon={<DeleteOutlineRounded sx={{ fontSize: 16 }} />}
+              disabled={!canDelete}
+              onClick={() => setConfirmation('delete')}
+              sx={{ textTransform: 'none', borderRadius: 1.5, px: 1 }}
+            >
+              {t('settings.reverseProxy.profiles.delete')}
+            </Button>
+            <Tooltip title={t('settings.reverseProxy.dialog.helpTitle')}>
+              <IconButton
+                size="small"
+                aria-label={t('settings.reverseProxy.dialog.helpTitle')}
+                onClick={() => setConfirmation('help')}
+              >
+                <HelpOutlineRounded fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          </Stack>
+        </Stack>
+
         <StatusOverview
           snapshot={snapshot}
           server={formatEndpoint(server?.host, server?.port)}
+          tunnel={tunnel}
           proxy={local}
         />
+
         {snapshot.error && (
           <Alert
             severity="error"
@@ -302,134 +539,88 @@ function ProfileWorkspace({
             {snapshot.error}
           </Alert>
         )}
+
         <Box
           sx={{
             display: 'grid',
             gridTemplateColumns: {
               xs: 'minmax(0, 1fr)',
-              sm: 'minmax(160px, 1fr) minmax(0, 3fr)',
+              md: 'minmax(0, 1.55fr) minmax(0, 1fr)',
             },
             gap: 1.5,
-            alignItems: 'start',
+            alignItems: 'stretch',
           }}
         >
-          <Stack sx={reverseProxyCard} spacing={1}>
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                {t('settings.reverseProxy.profiles.title')}
-              </Typography>
-              <Chip size="small" label={profiles.length} />
-            </Stack>
-            <List
-              dense
-              disablePadding
-              sx={{ maxHeight: 320, overflowY: 'auto' }}
-            >
-              {profiles.map((item) => (
-                <ListItemButton
-                  key={item.id}
-                  selected={profile?.id === item.id}
-                  disabled={busy}
-                  onClick={() => select(item.id)}
-                  sx={{ borderRadius: 1 }}
-                >
-                  <ListItemText
-                    primary={item.name}
-                    secondary={formatEndpoint(item.host, item.port)}
-                    slotProps={{
-                      primary: { noWrap: true },
-                      secondary: { noWrap: true },
-                    }}
-                  />
-                  {snapshot.activeProfileId === item.id && (
-                    <Box
-                      sx={{
-                        width: 8,
-                        height: 8,
-                        borderRadius: '50%',
-                        bgcolor: 'success.main',
-                        flexShrink: 0,
-                      }}
-                    />
-                  )}
-                </ListItemButton>
-              ))}
-              {!profile && (
-                <ListItemButton selected>
-                  <ListItemText
-                    primary={t('settings.reverseProxy.profiles.new')}
-                  />
-                </ListItemButton>
-              )}
-            </List>
-            <Button
-              variant="outlined"
-              disabled={busy}
-              onClick={() => {
-                select('')
-                setEdits({})
-                setSecret('')
+          <Stack sx={reverseProxyCard} spacing={1.25}>
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 1,
               }}
             >
-              {t('settings.reverseProxy.profiles.new')}
-            </Button>
-            <Button
-              disabled={blocked}
-              onClick={() => void run(importProfiles, false)}
-            >
-              {t('settings.reverseProxy.profiles.import')}
-            </Button>
-            <Button
-              color="error"
-              disabled={!canDelete}
-              onClick={() => setConfirmation('delete')}
-            >
-              {t('settings.reverseProxy.profiles.delete')}
-            </Button>
-          </Stack>
-          <Stack spacing={1.5}>
-            <Stack sx={reverseProxyCard} spacing={1.5}>
-              <Stack
-                direction="row"
-                sx={{
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 1,
-                }}
+              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                {t('settings.reverseProxy.connection.title')}
+              </Typography>
+              <Button
+                size="small"
+                variant="outlined"
+                disabled={blocked}
+                onClick={() => void run(save, false)}
+                sx={{ borderRadius: 1.5, textTransform: 'none', px: 1.5 }}
               >
-                <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                  {t('settings.reverseProxy.connection.title')}
-                </Typography>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  disabled={blocked}
-                  onClick={() => void run(save, false)}
-                >
-                  {t('settings.reverseProxy.actions.saveProfile')}
-                </Button>
-              </Stack>
-              <Box
-                sx={{
-                  display: 'grid',
-                  gap: 1.5,
-                  gridTemplateColumns: {
-                    xs: 'minmax(0, 1fr)',
-                    md: 'repeat(2, minmax(0, 1fr))',
-                  },
-                }}
-              >
-                {field('name', t('settings.reverseProxy.fields.name'))}
-                {field('username', t('settings.reverseProxy.fields.username'))}
-                {field('host', t('settings.reverseProxy.fields.host'))}
-                {portField('port', t('settings.reverseProxy.fields.sshPort'))}
+                {t('settings.reverseProxy.actions.saveProfile')}
+              </Button>
+            </Stack>
+
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 1.25,
+                gridTemplateColumns: {
+                  xs: 'minmax(0, 1fr)',
+                  sm: 'repeat(2, minmax(0, 1fr))',
+                },
+              }}
+            >
+              {field('name', t('settings.reverseProxy.fields.name'))}
+              {field('username', t('settings.reverseProxy.fields.username'))}
+            </Box>
+
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 1.25,
+                gridTemplateColumns: {
+                  xs: 'minmax(0, 1fr)',
+                  sm: 'minmax(0, 2.2fr) minmax(96px, 1fr)',
+                },
+              }}
+            >
+              {field('host', t('settings.reverseProxy.fields.host'))}
+              {portField('port', t('settings.reverseProxy.fields.sshPort'))}
+            </Box>
+
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 1.25,
+                gridTemplateColumns: {
+                  xs: 'minmax(0, 1fr)',
+                  sm: 'repeat(2, minmax(0, 1fr))',
+                },
+              }}
+            >
+              {labeledField(
+                t('settings.reverseProxy.fields.auth'),
                 <TextField
                   select
                   fullWidth
                   size="small"
                   disabled={busy}
-                  label={t('settings.reverseProxy.fields.auth')}
                   value={draft.auth}
+                  sx={softInputSx}
                   onChange={(event) => {
                     update(
                       'auth',
@@ -446,210 +637,315 @@ function ProfileWorkspace({
                   <MenuItem value={KEY_AUTH}>
                     {t('settings.reverseProxy.fields.keyAuth')}
                   </MenuItem>
-                </TextField>
+                </TextField>,
+              )}
+              {labeledField(
+                t(
+                  draft.auth === PASSWORD_AUTH
+                    ? 'settings.reverseProxy.fields.password'
+                    : 'settings.reverseProxy.fields.passphrase',
+                ),
                 <TextField
+                  fullWidth
                   size="small"
                   type="password"
                   disabled={busy}
                   autoComplete="off"
                   value={secret}
-                  label={t(
-                    draft.auth === PASSWORD_AUTH
-                      ? 'settings.reverseProxy.fields.password'
-                      : 'settings.reverseProxy.fields.passphrase',
-                  )}
+                  sx={softInputSx}
                   onChange={(event) => setSecret(event.target.value)}
-                />
-              </Box>
-              {draft.auth === KEY_AUTH && (
-                <Stack direction="row" spacing={1}>
-                  {field('key_path', t('settings.reverseProxy.fields.keyPath'))}
-                  <Button
-                    disabled={busy}
-                    onClick={() => void run(chooseKey, false)}
-                  >
-                    {t('settings.reverseProxy.actions.browse')}
-                  </Button>
-                </Stack>
+                />,
               )}
-            </Stack>
-            <Stack sx={reverseProxyCard} spacing={1.5}>
+            </Box>
+
+            {draft.auth === KEY_AUTH && (
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-end' }}>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  {field('key_path', t('settings.reverseProxy.fields.keyPath'))}
+                </Box>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  disabled={busy}
+                  onClick={() => void run(chooseKey, false)}
+                  sx={{
+                    height: 36,
+                    borderRadius: 1.5,
+                    textTransform: 'none',
+                    px: 1.75,
+                    flexShrink: 0,
+                  }}
+                >
+                  {t('settings.reverseProxy.actions.browse')}
+                </Button>
+              </Stack>
+            )}
+          </Stack>
+
+          <Stack
+            sx={{ ...reverseProxyCard, display: 'flex', flexDirection: 'column' }}
+            spacing={1.25}
+          >
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 1,
+              }}
+            >
               <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                 {t('settings.reverseProxy.proxy.title')}
               </Typography>
-              <Box
+              {globalSettings.autoSyncMixedPort && (
+                <Chip
+                  size="small"
+                  label={t('settings.reverseProxy.proxy.autoSync')}
+                  sx={{
+                    height: 22,
+                    borderRadius: 1.5,
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    bgcolor: alpha(
+                      theme.palette.primary.main,
+                      isDark ? 0.18 : 0.1,
+                    ),
+                    color: 'primary.main',
+                    border: `1px solid ${alpha(theme.palette.primary.main, 0.25)}`,
+                  }}
+                />
+              )}
+            </Stack>
+
+            {field('proxy_host', t('settings.reverseProxy.fields.proxyHost'))}
+
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 1.25,
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+              }}
+            >
+              {portField(
+                'proxy_port',
+                t('settings.reverseProxy.fields.mixedPort'),
+                globalSettings.autoSyncMixedPort,
+              )}
+              {portField(
+                'remote_port',
+                t('settings.reverseProxy.fields.remotePort'),
+              )}
+            </Box>
+
+            <Box sx={{ pt: 0.25 }}>
+              <Stack
+                direction="row"
                 sx={{
-                  display: 'grid',
-                  gap: 1.5,
-                  gridTemplateColumns: {
-                    xs: 'minmax(0, 1fr)',
-                    lg: 'repeat(3, minmax(0, 1fr))',
-                  },
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  mb: 0.75,
                 }}
               >
-                {field(
-                  'proxy_host',
-                  t('settings.reverseProxy.fields.proxyHost'),
-                )}
-                {portField(
-                  'proxy_port',
-                  t('settings.reverseProxy.fields.mixedPort'),
-                  globalSettings.autoSyncMixedPort,
-                )}
-                {portField(
-                  'remote_port',
-                  t('settings.reverseProxy.fields.remotePort'),
-                )}
-              </Box>
-              <Stack
-                direction="row"
-                sx={{ flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}
-              >
-                {globalSettings.autoSyncMixedPort && (
-                  <Chip
-                    size="small"
-                    color="primary"
-                    label={t('settings.reverseProxy.proxy.autoSync')}
-                  />
-                )}
-                <Button
-                  size="small"
-                  disabled={blocked}
-                  onClick={() => void run(syncPort, false)}
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ fontSize: 12, fontWeight: 500 }}
                 >
-                  {t('settings.reverseProxy.proxy.syncNow')}
-                </Button>
-                <Button
-                  size="small"
-                  disabled={blocked}
-                  onClick={() => void run(probe)}
-                >
-                  {t('settings.reverseProxy.proxy.probe')}
-                </Button>
-                <Typography variant="caption" color="text.secondary">
-                  {t('settings.reverseProxy.proxy.fallback')}
+                  {t('settings.reverseProxy.policy.title')}
                 </Typography>
-              </Stack>
-              <Stack
-                direction="row"
-                sx={{ flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}
-              >
-                <Chip
+                <Button
                   size="small"
-                  variant={draft.smart_routing ? 'filled' : 'outlined'}
-                  color={draft.smart_routing ? 'primary' : 'default'}
-                  label={t('settings.reverseProxy.proxy.smartRouting')}
-                />
-                <Chip
-                  size="small"
-                  variant={draft.stable_relay ? 'filled' : 'outlined'}
-                  color={draft.stable_relay ? 'primary' : 'default'}
-                  label={t('settings.reverseProxy.proxy.stableRelay')}
-                />
-                <Chip
-                  size="small"
-                  variant={draft.vscode_proxy ? 'filled' : 'outlined'}
-                  color={draft.vscode_proxy ? 'primary' : 'default'}
-                  label={t('settings.reverseProxy.proxy.editorSync')}
-                />
-                <Button size="small" onClick={adjustPolicy}>
+                  startIcon={<TuneRounded sx={{ fontSize: 15 }} />}
+                  onClick={adjustPolicy}
+                  sx={{
+                    minWidth: 0,
+                    py: 0.15,
+                    px: 0.75,
+                    fontSize: 12,
+                    borderRadius: 1.5,
+                    textTransform: 'none',
+                  }}
+                >
                   {t('settings.reverseProxy.proxy.adjust')}
                 </Button>
               </Stack>
+              <Stack
+                direction="row"
+                sx={{ flexWrap: 'wrap', alignItems: 'center', gap: 0.75 }}
+              >
+                {policyChip(
+                  t('settings.reverseProxy.proxy.smartRouting'),
+                  draft.smart_routing,
+                )}
+                {policyChip(
+                  t('settings.reverseProxy.proxy.stableRelay'),
+                  draft.stable_relay,
+                )}
+                {policyChip(
+                  t('settings.reverseProxy.proxy.editorSync'),
+                  draft.vscode_proxy,
+                )}
+              </Stack>
+            </Box>
+
+            <Stack
+              direction="row"
+              sx={{
+                mt: 'auto !important',
+                pt: 1,
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 0.75,
+              }}
+            >
+              <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                <Button
+                  size="small"
+                  startIcon={<PublicRounded sx={{ fontSize: 15 }} />}
+                  disabled={blocked}
+                  onClick={() => void run(probe)}
+                  sx={{ textTransform: 'none', borderRadius: 1.5, px: 1 }}
+                >
+                  {t('settings.reverseProxy.proxy.probe')}
+                </Button>
+                <Button
+                  size="small"
+                  startIcon={<SyncRounded sx={{ fontSize: 15 }} />}
+                  disabled={blocked}
+                  onClick={() => void run(syncPort, false)}
+                  sx={{ textTransform: 'none', borderRadius: 1.5, px: 1 }}
+                >
+                  {t('settings.reverseProxy.proxy.syncNow')}
+                </Button>
+              </Stack>
+              <Typography variant="caption" color="text.secondary">
+                {t('settings.reverseProxy.proxy.fallback')}
+              </Typography>
             </Stack>
           </Stack>
         </Box>
+
         <Stack
-          sx={{ ...reverseProxyCard, flexWrap: 'wrap', gap: 1 }}
           direction="row"
+          sx={{
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 1,
+            py: 0.25,
+          }}
         >
-          <Button
-            variant="contained"
-            disabled={blocked || state !== 'disconnected'}
-            onClick={() => void run(connect)}
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{ alignItems: 'center', flexWrap: 'wrap' }}
           >
-            {t('settings.reverseProxy.actions.connect')}
-          </Button>
-          <Button
-            variant="contained"
-            disabled={blocked || state !== 'connected'}
-            onClick={() => void run(spbEnable)}
-          >
-            {t('settings.reverseProxy.actions.enable')}
-          </Button>
-          <Button
-            variant="outlined"
-            disabled={blocked || state !== 'enabled'}
-            onClick={() => void run(spbDisable)}
-          >
-            {t('settings.reverseProxy.actions.disable')}
-          </Button>
-          <Button
-            onClick={() =>
-              void run(async () => {
-                await writeText(SYNC_COMMAND)
-                showNotice.success(t('settings.reverseProxy.feedback.copied'))
-              }, false)
-            }
-          >
-            {t('settings.reverseProxy.actions.copySync')}
-          </Button>
-          <Button
-            color="error"
-            disabled={blocked || (!connected && state !== 'reconnecting')}
-            onClick={() => void run(spbDisconnect)}
-          >
-            {t('settings.reverseProxy.actions.disconnect')}
-          </Button>
+            <Button
+              variant="contained"
+              disableElevation
+              disabled={blocked || state !== 'disconnected'}
+              onClick={() => void run(connect)}
+              sx={{ borderRadius: 1.5, px: 2.25, textTransform: 'none' }}
+            >
+              {t('settings.reverseProxy.actions.connect')}
+            </Button>
+            <Button
+              variant="contained"
+              disableElevation
+              disabled={blocked || state !== 'connected'}
+              onClick={() => void run(spbEnable)}
+              sx={{ borderRadius: 1.5, px: 2.25, textTransform: 'none' }}
+            >
+              {t('settings.reverseProxy.actions.enable')}
+            </Button>
+            <Button
+              variant="outlined"
+              disabled={blocked || state !== 'enabled'}
+              onClick={() => void run(spbDisable)}
+              sx={{ borderRadius: 1.5, px: 2, textTransform: 'none' }}
+            >
+              {t('settings.reverseProxy.actions.disable')}
+            </Button>
+          </Stack>
+
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+            <Button
+              size="small"
+              startIcon={<ContentCopyRounded sx={{ fontSize: 15 }} />}
+              onClick={() =>
+                void run(async () => {
+                  await writeText(SYNC_COMMAND)
+                  showNotice.success(t('settings.reverseProxy.feedback.copied'))
+                }, false)
+              }
+              sx={{ textTransform: 'none', borderRadius: 1.5, px: 1.25 }}
+            >
+              {t('settings.reverseProxy.actions.copySync')}
+            </Button>
+            <Button
+              size="small"
+              color="error"
+              disabled={blocked || (!connected && state !== 'reconnecting')}
+              onClick={() => void run(spbDisconnect)}
+              sx={{ textTransform: 'none', borderRadius: 1.5, px: 1.25 }}
+            >
+              {t('settings.reverseProxy.actions.disconnect')}
+            </Button>
+          </Stack>
         </Stack>
-        <Stack sx={reverseProxyCard} spacing={1}>
+
+        <Stack spacing={0.75}>
           <Stack
             direction="row"
             sx={{
               justifyContent: 'space-between',
               alignItems: 'center',
-              gap: 1,
+              px: 0.25,
             }}
           >
-            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
               {t('settings.reverseProxy.log.title')}
             </Typography>
-            <Stack direction="row" sx={{ alignItems: 'center' }}>
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
               <Button
                 size="small"
                 disabled={blocked || state !== 'enabled'}
                 onClick={() => void run(spbTestProxy)}
+                sx={{ textTransform: 'none', borderRadius: 1.5, px: 1 }}
               >
                 {t('settings.reverseProxy.log.test')}
               </Button>
               <IconButton
+                size="small"
                 aria-label={t('settings.reverseProxy.log.more')}
                 onClick={(event) => setMenu(event.currentTarget)}
               >
-                <MoreVert />
+                <MoreHoriz fontSize="small" />
               </IconButton>
             </Stack>
           </Stack>
           <Box
             component="ol"
             sx={{
+              ...reverseProxyCard,
               m: 0,
-              p: 1,
+              p: 1.5,
               listStyle: 'none',
-              minHeight: 80,
-              maxHeight: 220,
+              minHeight: 96,
+              maxHeight: 168,
               overflow: 'auto',
-              borderRadius: 1.5,
-              bgcolor: 'action.hover',
               fontFamily: reverseProxyMonoFont,
               fontSize: 12.5,
-              lineHeight: 1.55,
+              lineHeight: 1.6,
               fontVariantNumeric: 'tabular-nums',
               userSelect: 'text',
             }}
           >
             {snapshot.logs.length === 0 && (
-              <li>{t('settings.reverseProxy.log.empty')}</li>
+              <Box component="li" sx={{ color: 'text.secondary' }}>
+                {t('settings.reverseProxy.log.empty')}
+              </Box>
             )}
             {[...snapshot.logs].reverse().map(({ timestamp, message }) => {
               const entry = `${timestamp}:${message}`
@@ -663,7 +959,7 @@ function ProfileWorkspace({
                   <Box
                     component="time"
                     dateTime={new Date(timestamp).toISOString()}
-                    sx={{ mr: 1, color: 'text.secondary' }}
+                    sx={{ mr: 1.25, color: 'text.secondary' }}
                   >
                     {date.format(timestamp)}
                   </Box>
@@ -674,6 +970,7 @@ function ProfileWorkspace({
           </Box>
         </Stack>
       </Stack>
+
       <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
         <MenuItem
           disabled={!canDelete}
@@ -711,6 +1008,7 @@ function ProfileWorkspace({
           {t('settings.reverseProxy.dialog.helpTitle')}
         </MenuItem>
       </Menu>
+
       <Dialog
         open={confirmation !== null}
         onClose={busy ? undefined : () => setConfirmation(null)}
@@ -729,7 +1027,12 @@ function ProfileWorkspace({
           {confirmation === 'help' && (
             <Box
               component="pre"
-              sx={{ whiteSpace: 'pre-wrap', userSelect: 'text' }}
+              sx={{
+                whiteSpace: 'pre-wrap',
+                userSelect: 'text',
+                fontFamily: reverseProxyMonoFont,
+                fontSize: 12.5,
+              }}
             >
               {SYNC_COMMAND}
             </Box>
