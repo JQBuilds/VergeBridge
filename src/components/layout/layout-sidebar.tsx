@@ -150,7 +150,7 @@ export const LayoutSidebar = (props: LayoutSidebarProps) => {
           <img
             src={vergeBridgeLogo}
             alt={isCollapsed ? 'VergeBridge' : ''}
-            style={{ width: 34, height: 34, objectFit: 'contain' }}
+            style={{ width: 36, height: 36, objectFit: 'contain' }}
           />
           {!isCollapsed && (
             <Typography component="span" sx={{ fontSize: 17, fontWeight: 700 }}>
