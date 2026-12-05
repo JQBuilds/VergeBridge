@@ -81,7 +81,7 @@ jobs:
 
       - name: Prepare upstream sidecars and geo databases
         shell: bash
-        run: pnpm run prebuild
+        run: node scripts/prebuild.mjs ${{ matrix.rust_target }}
 
       - name: Build spb-engine sidecar
         shell: bash
@@ -101,7 +101,7 @@ jobs:
           set -euo pipefail
           OUT="release-assets-${{ matrix.arch_label }}"
           mkdir -p "$OUT"
-          BUNDLE_DIR="src-tauri/target/${{ matrix.rust_target }}/release/bundle"
+          BUNDLE_DIR="target/${{ matrix.rust_target }}/release/bundle"
 
           DMG_SRC=$(find "$BUNDLE_DIR/dmg" -maxdepth 1 -name '*.dmg' | head -n 1)
           TAR_SRC=$(find "$BUNDLE_DIR/macos" -maxdepth 1 -name '*.app.tar.gz' | head -n 1)
@@ -135,7 +135,7 @@ jobs:
   publish-macos-release:
     name: Upload macOS Assets & Update latest.json
     needs: build-macos
-    if: always() && (needs.build-macos.result == 'success')
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
     steps:
       - name: Determine release tag
@@ -168,6 +168,10 @@ jobs:
 
           shopt -s nullglob
           FILES=(staged/macos-*/*.dmg staged/macos-*/*.app.tar.gz staged/macos-*/*.app.tar.gz.sig)
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "No macOS build artifacts produced; skipping upload."
+            exit 1
+          fi
           gh release upload "$TAG" "${FILES[@]}" --clobber
 
       - name: Merge macOS platforms into latest.json

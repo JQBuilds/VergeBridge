@@ -98,4 +98,4 @@ bash scripts/build-spb-engine.sh
 pnpm tauri build --bundles app,dmg
 ```
 
-构建产物位于 `src-tauri/target/release/bundle/dmg/`。
+构建产物位于 `target/release/bundle/dmg/`。
