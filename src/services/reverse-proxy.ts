@@ -73,7 +73,7 @@ type Acknowledged = { ok: true }
 const post = <Result>(path: string, body: object = {}) =>
   requestReverseProxy<Result>(path, body)
 
-export const spbGetState = () => getReverseProxyState<ReverseProxySnapshot>()
+const spbGetState = () => getReverseProxyState<ReverseProxySnapshot>()
 export const spbGetMixedPort = getReverseProxyMixedPort
 
 export const useReverseProxyState = () =>
@@ -128,7 +128,7 @@ export const spbClearLogs = () => post<Acknowledged>('/logs/clear')
 export const spbRespondHostKey = (requestId: string, accept: boolean) =>
   post<Acknowledged>('/hostkey/respond', { requestId, accept })
 
-export interface MirrorSource {
+interface MirrorSource {
   url: string
   route: string
 }
