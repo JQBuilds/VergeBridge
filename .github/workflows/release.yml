@@ -156,6 +156,7 @@ jobs:
       - name: Ensure GitHub Release exists and upload macOS binaries
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
@@ -175,6 +176,7 @@ jobs:
       - name: Merge macOS platforms into latest.json
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
