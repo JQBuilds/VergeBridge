@@ -17,3 +17,11 @@ target
 .vfox
 .claude
 .zed
+
+# VergeBridge spb-engine build artifacts
+src-tauri/sidecar/spb-engine*
+spb-engine/build/
+spb-engine/dist/
+spb-engine/__pycache__/
+spb-engine/.pytest_cache/
+

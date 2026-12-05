@@ -101,6 +101,7 @@ pub mod media_unlock_checker;
 pub mod network;
 pub mod profile;
 pub mod proxy;
+pub mod reverse_proxy;
 pub mod runtime;
 pub mod save_profile;
 pub mod service;

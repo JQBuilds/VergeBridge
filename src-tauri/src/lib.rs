@@ -125,9 +125,15 @@ mod app_init {
     }
 
     pub fn generate_handlers() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
-        {
-            let builder = crate::ipc::builder();
-            move |invoke| builder.invoke_handler()(invoke)
+        let builder = crate::ipc::builder();
+        let reverse_proxy: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+            crate::cmd::reverse_proxy::spb_get_state,
+            crate::cmd::reverse_proxy::spb_request,
+            crate::cmd::reverse_proxy::spb_get_mixed_port,
+        ];
+        move |invoke: tauri::ipc::Invoke<tauri::Wry>| match invoke.message.command() {
+            "spb_get_state" | "spb_request" | "spb_get_mixed_port" => reverse_proxy(invoke),
+            _ => builder.invoke_handler()(invoke),
         }
     }
 }
@@ -399,6 +405,7 @@ pub fn run() -> std::process::ExitCode {
                     );
                 }
             }
+            AsyncHandler::block_on(core::reverse_proxy::ReverseProxyManager::global().shutdown());
             logging!(info, Type::System, "Application exited");
             crate::core::logger::Logger::global().flush_logs();
         }
