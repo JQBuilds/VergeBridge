@@ -2,6 +2,7 @@ import { Alert, Box, CircularProgress, Stack, alpha } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 
 import { BasePage } from '@/components/base'
+import { getReverseProxySurfaces } from '@/components/reverse-proxy/display'
 import { HostkeyDialog } from '@/components/reverse-proxy/hostkey-dialog'
 import { ReverseProxyWorkspace } from '@/components/reverse-proxy/workspace'
 import { showNotice } from '@/services/notice-service'
@@ -15,6 +16,7 @@ export default function ReverseProxyPage() {
     <Box
       sx={(theme) => {
         const isDark = theme.palette.mode === 'dark'
+        const surfaces = getReverseProxySurfaces(isDark)
         const stateColor =
           data.state === 'enabled' || data.state === 'connected'
             ? theme.palette.success.main
@@ -28,18 +30,18 @@ export default function ReverseProxyPage() {
           display: 'inline-flex',
           alignItems: 'center',
           gap: 0.75,
-          px: 1.25,
-          py: 0.4,
+          px: 1.5,
+          py: 0.45,
           borderRadius: 999,
-          fontSize: 12,
-          fontWeight: 600,
+          fontSize: 12.5,
+          fontWeight: 500,
           bgcolor: isIdle
-            ? alpha(theme.palette.text.secondary, isDark ? 0.16 : 0.08)
-            : alpha(stateColor, isDark ? 0.18 : 0.1),
+            ? surfaces.cardBg
+            : alpha(stateColor, isDark ? 0.16 : 0.1),
           border: `1px solid ${
             isIdle
-              ? alpha(theme.palette.divider, 0.7)
-              : alpha(stateColor, isDark ? 0.32 : 0.22)
+              ? surfaces.pillBorder
+              : alpha(stateColor, isDark ? 0.3 : 0.22)
           }`,
           color: isIdle ? 'text.secondary' : stateColor,
         }
@@ -57,7 +59,7 @@ export default function ReverseProxyPage() {
                 ? theme.palette.warning.main
                 : data.error
                   ? theme.palette.error.main
-                  : theme.palette.text.disabled,
+                  : isIdleDot(theme.palette.mode === 'dark'),
         })}
       />
       {t(`settings.reverseProxy.state.${data.state}`)}
@@ -99,3 +101,6 @@ export default function ReverseProxyPage() {
     </BasePage>
   )
 }
+
+const isIdleDot = (isDark: boolean) =>
+  isDark ? 'rgba(255, 255, 255, 0.35)' : '#b8c0cc'

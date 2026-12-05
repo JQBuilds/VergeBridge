@@ -5,7 +5,7 @@ import {
   FileUploadOutlined,
   HelpOutlineRounded,
   MoreHoriz,
-  PublicRounded,
+  PublicOutlined,
   SyncRounded,
   TuneRounded,
 } from '@mui/icons-material'
@@ -60,6 +60,7 @@ import {
 
 import {
   formatEndpoint,
+  getReverseProxySurfaces,
   reverseProxyCard,
   reverseProxyMonoFont,
 } from './display'
@@ -116,6 +117,7 @@ function ProfileWorkspace({
   const { t, i18n } = useTranslation()
   const theme = useTheme()
   const isDark = theme.palette.mode === 'dark'
+  const surfaces = getReverseProxySurfaces(isDark)
   const navigate = useNavigate()
   const [edits, setEdits] = useState<Partial<ReverseProxyProfile>>({})
   const [secret, setSecret] = useState('')
@@ -265,15 +267,22 @@ function ProfileWorkspace({
       borderRadius: 1.5,
       fontSize: 13.5,
       fontVariantNumeric: 'tabular-nums',
-      bgcolor: alpha(theme.palette.action.hover, isDark ? 0.32 : 0.45),
+      bgcolor: surfaces.inputBg,
+      transition: 'background-color 0.15s ease, border-color 0.15s ease',
       '& fieldset': {
-        borderColor: alpha(theme.palette.divider, isDark ? 0.55 : 0.7),
+        borderColor: surfaces.inputBorder,
       },
       '&:hover fieldset': {
-        borderColor: alpha(theme.palette.text.secondary, 0.45),
+        borderColor: surfaces.inputHoverBorder,
       },
       '&.Mui-focused': {
-        bgcolor: isDark ? alpha('#ffffff', 0.04) : '#ffffff',
+        bgcolor: surfaces.inputFocusBg,
+      },
+      '&.Mui-disabled': {
+        bgcolor: surfaces.inputDisabledBg,
+        '& fieldset': {
+          borderColor: surfaces.hairline,
+        },
       },
     },
     '& .MuiInputBase-input': {
@@ -282,12 +291,39 @@ function ProfileWorkspace({
     },
   }
 
+  const quietActionSx = {
+    textTransform: 'none',
+    borderRadius: 1.5,
+    px: 1,
+    fontSize: 12.5,
+    fontWeight: 500,
+    color: 'text.secondary',
+    '&:hover': {
+      color: 'text.primary',
+      bgcolor: surfaces.subtleBg,
+    },
+  }
+
+  const softActionBtnSx = {
+    borderRadius: 1.75,
+    px: 2.25,
+    py: 0.75,
+    fontSize: 13,
+    fontWeight: 600,
+    textTransform: 'none',
+    '&.Mui-disabled': {
+      bgcolor: surfaces.disabledBtnBg,
+      color: surfaces.disabledBtnText,
+      borderColor: 'transparent',
+    },
+  }
+
   const labeledField = (label: string, control: ReactNode) => (
     <Box sx={{ minWidth: 0 }}>
       <Typography
         variant="caption"
         color="text.secondary"
-        sx={{ display: 'block', mb: 0.45, fontSize: 12, fontWeight: 500 }}
+        sx={{ display: 'block', mb: 0.5, fontSize: 12, fontWeight: 500 }}
       >
         {label}
       </Typography>
@@ -344,15 +380,15 @@ function ProfileWorkspace({
         height: 24,
         borderRadius: 1.5,
         fontSize: 12,
-        fontWeight: active ? 600 : 500,
+        fontWeight: active ? 600 : 400,
         bgcolor: active
-          ? alpha(theme.palette.primary.main, isDark ? 0.18 : 0.1)
-          : alpha(theme.palette.action.hover, isDark ? 0.25 : 0.45),
+          ? alpha(theme.palette.primary.main, isDark ? 0.16 : 0.08)
+          : surfaces.pillBg,
         color: active ? 'primary.main' : 'text.secondary',
         border: `1px solid ${
           active
-            ? alpha(theme.palette.primary.main, isDark ? 0.32 : 0.24)
-            : alpha(theme.palette.divider, 0.65)
+            ? alpha(theme.palette.primary.main, isDark ? 0.28 : 0.18)
+            : surfaces.pillBorder
         }`,
       }}
     />
@@ -365,7 +401,7 @@ function ProfileWorkspace({
           direction="row"
           sx={{
             ...reverseProxyCard,
-            px: 1.5,
+            px: 1.75,
             py: 0.9,
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -381,24 +417,29 @@ function ProfileWorkspace({
             <Typography
               variant="caption"
               color="text.secondary"
-              sx={{ fontWeight: 600, fontSize: 12, mr: 0.25 }}
+              sx={{ fontWeight: 600, fontSize: 12 }}
             >
               {t('settings.reverseProxy.profiles.title')}
             </Typography>
-            <Chip
-              size="small"
-              label={profiles.length}
+            <Box
+              component="span"
               sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minWidth: 20,
                 height: 20,
+                px: 0.6,
+                mr: 0.5,
+                borderRadius: 999,
                 fontSize: 11,
                 fontWeight: 600,
-                mr: 0.5,
-                bgcolor: alpha(
-                  theme.palette.text.secondary,
-                  isDark ? 0.16 : 0.09,
-                ),
+                bgcolor: surfaces.pillBg,
+                color: 'text.secondary',
               }}
-            />
+            >
+              {profiles.length}
+            </Box>
             {profiles.map((item) => {
               const selected = profile?.id === item.id
               const isActive = snapshot.activeProfileId === item.id
@@ -413,32 +454,33 @@ function ProfileWorkspace({
                     disabled={busy}
                     onClick={() => select(item.id)}
                     sx={{
-                      px: 1.25,
-                      py: 0.35,
+                      px: 1.35,
+                      py: 0.4,
                       minWidth: 0,
                       borderRadius: 1.5,
                       textTransform: 'none',
                       fontSize: 13,
                       fontWeight: selected ? 600 : 500,
-                      color: selected ? 'primary.main' : 'text.primary',
+                      color: selected ? 'primary.main' : 'text.secondary',
                       bgcolor: selected
-                        ? alpha(theme.palette.primary.main, isDark ? 0.18 : 0.1)
+                        ? alpha(theme.palette.primary.main, isDark ? 0.16 : 0.09)
                         : 'transparent',
                       border: `1px solid ${
                         selected
                           ? alpha(
                               theme.palette.primary.main,
-                              isDark ? 0.35 : 0.28,
+                              isDark ? 0.3 : 0.22,
                             )
-                          : alpha(theme.palette.divider, 0.7)
+                          : 'transparent'
                       }`,
                       '&:hover': {
+                        color: selected ? 'primary.main' : 'text.primary',
                         bgcolor: selected
                           ? alpha(
                               theme.palette.primary.main,
-                              isDark ? 0.24 : 0.14,
+                              isDark ? 0.22 : 0.13,
                             )
-                          : alpha(theme.palette.action.hover, 0.7),
+                          : surfaces.subtleBg,
                       },
                     }}
                   >
@@ -484,7 +526,7 @@ function ProfileWorkspace({
                 setEdits({})
                 setSecret('')
               }}
-              sx={{ textTransform: 'none', borderRadius: 1.5, px: 1 }}
+              sx={quietActionSx}
             >
               {t('settings.reverseProxy.profiles.new')}
             </Button>
@@ -493,17 +535,22 @@ function ProfileWorkspace({
               startIcon={<FileUploadOutlined sx={{ fontSize: 16 }} />}
               disabled={blocked}
               onClick={() => void run(importProfiles, false)}
-              sx={{ textTransform: 'none', borderRadius: 1.5, px: 1 }}
+              sx={quietActionSx}
             >
               {t('settings.reverseProxy.profiles.import')}
             </Button>
             <Button
               size="small"
-              color="error"
               startIcon={<DeleteOutlineRounded sx={{ fontSize: 16 }} />}
               disabled={!canDelete}
               onClick={() => setConfirmation('delete')}
-              sx={{ textTransform: 'none', borderRadius: 1.5, px: 1 }}
+              sx={{
+                ...quietActionSx,
+                '&:hover': {
+                  color: 'error.main',
+                  bgcolor: alpha(theme.palette.error.main, 0.08),
+                },
+              }}
             >
               {t('settings.reverseProxy.profiles.delete')}
             </Button>
@@ -512,6 +559,7 @@ function ProfileWorkspace({
                 size="small"
                 aria-label={t('settings.reverseProxy.dialog.helpTitle')}
                 onClick={() => setConfirmation('help')}
+                sx={{ color: 'text.secondary' }}
               >
                 <HelpOutlineRounded fontSize="small" />
               </IconButton>
@@ -533,7 +581,7 @@ function ProfileWorkspace({
               borderRadius: 2,
               py: 0.5,
               alignItems: 'center',
-              border: (t) => `1px solid ${alpha(t.palette.error.main, 0.24)}`,
+              border: `1px solid ${alpha(theme.palette.error.main, 0.2)}`,
             }}
           >
             {snapshot.error}
@@ -551,7 +599,7 @@ function ProfileWorkspace({
             alignItems: 'stretch',
           }}
         >
-          <Stack sx={reverseProxyCard} spacing={1.25}>
+          <Stack sx={{ ...reverseProxyCard, p: 2.25 }} spacing={1.4}>
             <Stack
               direction="row"
               sx={{
@@ -560,15 +608,24 @@ function ProfileWorkspace({
                 gap: 1,
               }}
             >
-              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+              <Typography
+                variant="subtitle1"
+                sx={{ fontWeight: 700, fontSize: 15 }}
+              >
                 {t('settings.reverseProxy.connection.title')}
               </Typography>
               <Button
                 size="small"
-                variant="outlined"
                 disabled={blocked}
                 onClick={() => void run(save, false)}
-                sx={{ borderRadius: 1.5, textTransform: 'none', px: 1.5 }}
+                sx={{
+                  ...quietActionSx,
+                  color: 'primary.main',
+                  px: 1.25,
+                  '&:hover': {
+                    bgcolor: alpha(theme.palette.primary.main, 0.08),
+                  },
+                }}
               >
                 {t('settings.reverseProxy.actions.saveProfile')}
               </Button>
@@ -665,7 +722,6 @@ function ProfileWorkspace({
                 </Box>
                 <Button
                   size="small"
-                  variant="outlined"
                   disabled={busy}
                   onClick={() => void run(chooseKey, false)}
                   sx={{
@@ -674,6 +730,12 @@ function ProfileWorkspace({
                     textTransform: 'none',
                     px: 1.75,
                     flexShrink: 0,
+                    color: 'text.primary',
+                    bgcolor: surfaces.subtleBg,
+                    border: `1px solid ${surfaces.inputBorder}`,
+                    '&:hover': {
+                      bgcolor: surfaces.subtleHoverBg,
+                    },
                   }}
                 >
                   {t('settings.reverseProxy.actions.browse')}
@@ -683,8 +745,13 @@ function ProfileWorkspace({
           </Stack>
 
           <Stack
-            sx={{ ...reverseProxyCard, display: 'flex', flexDirection: 'column' }}
-            spacing={1.25}
+            sx={{
+              ...reverseProxyCard,
+              p: 2.25,
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+            spacing={1.4}
           >
             <Stack
               direction="row"
@@ -694,7 +761,10 @@ function ProfileWorkspace({
                 gap: 1,
               }}
             >
-              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+              <Typography
+                variant="subtitle1"
+                sx={{ fontWeight: 700, fontSize: 15 }}
+              >
                 {t('settings.reverseProxy.proxy.title')}
               </Typography>
               {globalSettings.autoSyncMixedPort && (
@@ -703,15 +773,14 @@ function ProfileWorkspace({
                   label={t('settings.reverseProxy.proxy.autoSync')}
                   sx={{
                     height: 22,
-                    borderRadius: 1.5,
+                    borderRadius: 999,
                     fontSize: 11.5,
                     fontWeight: 600,
                     bgcolor: alpha(
                       theme.palette.primary.main,
-                      isDark ? 0.18 : 0.1,
+                      isDark ? 0.16 : 0.08,
                     ),
                     color: 'primary.main',
-                    border: `1px solid ${alpha(theme.palette.primary.main, 0.25)}`,
                   }}
                 />
               )}
@@ -751,19 +820,17 @@ function ProfileWorkspace({
                   color="text.secondary"
                   sx={{ fontSize: 12, fontWeight: 500 }}
                 >
-                  {t('settings.reverseProxy.policy.title')}
+                  {t('settings.reverseProxy.policy.rules')}
                 </Typography>
                 <Button
                   size="small"
                   startIcon={<TuneRounded sx={{ fontSize: 15 }} />}
                   onClick={adjustPolicy}
                   sx={{
-                    minWidth: 0,
+                    ...quietActionSx,
                     py: 0.15,
                     px: 0.75,
                     fontSize: 12,
-                    borderRadius: 1.5,
-                    textTransform: 'none',
                   }}
                 >
                   {t('settings.reverseProxy.proxy.adjust')}
@@ -802,10 +869,10 @@ function ProfileWorkspace({
               <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                 <Button
                   size="small"
-                  startIcon={<PublicRounded sx={{ fontSize: 15 }} />}
+                  startIcon={<PublicOutlined sx={{ fontSize: 15 }} />}
                   disabled={blocked}
                   onClick={() => void run(probe)}
-                  sx={{ textTransform: 'none', borderRadius: 1.5, px: 1 }}
+                  sx={quietActionSx}
                 >
                   {t('settings.reverseProxy.proxy.probe')}
                 </Button>
@@ -814,7 +881,7 @@ function ProfileWorkspace({
                   startIcon={<SyncRounded sx={{ fontSize: 15 }} />}
                   disabled={blocked}
                   onClick={() => void run(syncPort, false)}
-                  sx={{ textTransform: 'none', borderRadius: 1.5, px: 1 }}
+                  sx={quietActionSx}
                 >
                   {t('settings.reverseProxy.proxy.syncNow')}
                 </Button>
@@ -846,7 +913,7 @@ function ProfileWorkspace({
               disableElevation
               disabled={blocked || state !== 'disconnected'}
               onClick={() => void run(connect)}
-              sx={{ borderRadius: 1.5, px: 2.25, textTransform: 'none' }}
+              sx={softActionBtnSx}
             >
               {t('settings.reverseProxy.actions.connect')}
             </Button>
@@ -855,7 +922,7 @@ function ProfileWorkspace({
               disableElevation
               disabled={blocked || state !== 'connected'}
               onClick={() => void run(spbEnable)}
-              sx={{ borderRadius: 1.5, px: 2.25, textTransform: 'none' }}
+              sx={softActionBtnSx}
             >
               {t('settings.reverseProxy.actions.enable')}
             </Button>
@@ -863,7 +930,10 @@ function ProfileWorkspace({
               variant="outlined"
               disabled={blocked || state !== 'enabled'}
               onClick={() => void run(spbDisable)}
-              sx={{ borderRadius: 1.5, px: 2, textTransform: 'none' }}
+              sx={{
+                ...softActionBtnSx,
+                borderColor: surfaces.inputBorder,
+              }}
             >
               {t('settings.reverseProxy.actions.disable')}
             </Button>
@@ -879,16 +949,25 @@ function ProfileWorkspace({
                   showNotice.success(t('settings.reverseProxy.feedback.copied'))
                 }, false)
               }
-              sx={{ textTransform: 'none', borderRadius: 1.5, px: 1.25 }}
+              sx={quietActionSx}
             >
               {t('settings.reverseProxy.actions.copySync')}
             </Button>
             <Button
               size="small"
-              color="error"
               disabled={blocked || (!connected && state !== 'reconnecting')}
               onClick={() => void run(spbDisconnect)}
-              sx={{ textTransform: 'none', borderRadius: 1.5, px: 1.25 }}
+              sx={{
+                ...quietActionSx,
+                color:
+                  connected || state === 'reconnecting'
+                    ? 'error.main'
+                    : 'text.disabled',
+                '&:hover': {
+                  color: 'error.main',
+                  bgcolor: alpha(theme.palette.error.main, 0.08),
+                },
+              }}
             >
               {t('settings.reverseProxy.actions.disconnect')}
             </Button>
@@ -912,7 +991,7 @@ function ProfileWorkspace({
                 size="small"
                 disabled={blocked || state !== 'enabled'}
                 onClick={() => void run(spbTestProxy)}
-                sx={{ textTransform: 'none', borderRadius: 1.5, px: 1 }}
+                sx={quietActionSx}
               >
                 {t('settings.reverseProxy.log.test')}
               </Button>
@@ -920,6 +999,7 @@ function ProfileWorkspace({
                 size="small"
                 aria-label={t('settings.reverseProxy.log.more')}
                 onClick={(event) => setMenu(event.currentTarget)}
+                sx={{ color: 'text.secondary' }}
               >
                 <MoreHoriz fontSize="small" />
               </IconButton>
@@ -930,14 +1010,15 @@ function ProfileWorkspace({
             sx={{
               ...reverseProxyCard,
               m: 0,
-              p: 1.5,
+              px: 2,
+              py: 1.5,
               listStyle: 'none',
-              minHeight: 96,
-              maxHeight: 168,
+              minHeight: 100,
+              maxHeight: 170,
               overflow: 'auto',
               fontFamily: reverseProxyMonoFont,
               fontSize: 12.5,
-              lineHeight: 1.6,
+              lineHeight: 1.65,
               fontVariantNumeric: 'tabular-nums',
               userSelect: 'text',
             }}
