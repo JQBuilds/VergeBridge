@@ -7,15 +7,60 @@ Security boundary:
 """
 from __future__ import annotations
 
+import getpass
 import glob
+import hashlib
 import io
 import os
 import shlex
+import socket
 import time
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import paramiko
+
+
+class _SafeSSHConfig(paramiko.SSHConfig):
+    """Avoid Paramiko's eager str(LazyFqdn) -> socket.getfqdn() DNS stall on macOS."""
+
+    def _tokenize(self, config, target_hostname, key, value):
+        if not isinstance(value, str) or ("%" not in value and "~" not in value):
+            return value
+        allowed_tokens = self._allowed_tokens(key)
+        if not allowed_tokens:
+            return value
+        configured_hostname = (
+            target_hostname
+            if key == "hostname"
+            else config.get("hostname", target_hostname)
+        )
+        port = config.get("port", 22)
+        local_hostname = socket.gethostname()
+        short_hostname = local_hostname.split(".")[0]
+        homedir = os.path.expanduser("~")
+        user = getpass.getuser()
+        remoteuser = config.get("user", user)
+        tokenized = value
+        if "%C" in allowed_tokens and "%C" in tokenized:
+            tohash = short_hostname + target_hostname + repr(port) + remoteuser
+            tokenized = tokenized.replace(
+                "%C", hashlib.sha1(tohash.encode()).hexdigest()
+            )
+        for token, repl in (
+            ("%d", homedir),
+            ("%h", configured_hostname),
+            ("%L", short_hostname),
+            ("%l", local_hostname),
+            ("%n", target_hostname),
+            ("%p", str(port)),
+            ("%r", remoteuser),
+            ("%u", user),
+            ("~", homedir),
+        ):
+            if token in allowed_tokens and token in tokenized:
+                tokenized = tokenized.replace(token, str(repl))
+        return tokenized
 
 SSH_MANAGED_FIELDS = (
     "host",
@@ -318,7 +363,7 @@ def parse_ssh_config(path: Path) -> ParsedSshConfig:
             included_files=included_files,
             warnings=warnings,
         )
-        parser = paramiko.SSHConfig()
+        parser = _SafeSSHConfig()
         parser.parse(io.StringIO("\n".join(expanded_lines) + "\n"))
     except Exception as exc:
         sigs = tuple(_file_sig(Path(f)) for f in included_files) or (_file_sig(target),)

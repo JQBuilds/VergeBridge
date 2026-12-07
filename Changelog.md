@@ -19,7 +19,7 @@
        scripts-workflow/group_platforms.sh regroups, --check verifies
      HTML comments are stripped by the update dialog's sanitizer and hidden on
      GitHub, so they never reach users. -->
-## v1.2.0
+## v1.2.1
 
 <details>
 <summary><strong> 🐞 修复问题 </strong></summary>
@@ -27,6 +27,7 @@
 - 修复在「反向代理」页面重新选择 SSH 私钥或点击「连接服务器」后未自动持久化保存，导致退出重启后恢复为旧私钥路径的问题
 - 修复重复导入已更新的 `~/.ssh/config` 时仅静默跳过重复项、无法更新已有服务器私钥与端口配置的问题
 - 修复重启 VergeBridge 后未记住上次选中的服务器配置的问题
+- **🍎 macOS** 修复解析含 `IdentityFile` 的 `~/.ssh/config` 时因 Paramiko 触发阻塞式 `socket.getfqdn()` 反向 DNS 查询导致接口超时或卡顿的问题
 
 </details>
 
