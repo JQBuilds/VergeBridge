@@ -18,8 +18,15 @@ from typing import Callable
 
 import paramiko
 
-from vscode_proxy import RemoteVSCodeProxy
+from ide_integration import (
+    build_remote_ide_inspect_command,
+    build_remote_ide_restart_command,
+    merge_ide_config_status,
+    parse_json_output,
+)
 from routing import DEFAULT_DIRECT_DOMAINS, normalize_domains
+from shell_rc import END, START, inspect_bashrc, plan_bashrc_removal, plan_bashrc_update
+from vscode_proxy import RemoteVSCodeProxy
 
 def _default_app_dir() -> Path:
     if sys.platform == "darwin":
@@ -31,11 +38,6 @@ def _default_app_dir() -> Path:
 
 APP_DIR = _default_app_dir()
 ASSET_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
-START = "# >>> SSH Proxy Bridge >>>"
-END = "# <<< SSH Proxy Bridge <<<"
-INIT_BLOCK = ('\n' + START + '\n'
-              '[ ! -r "$HOME/.config/ssh-proxy-bridge/proxy.sh" ] || '
-              '. "$HOME/.config/ssh-proxy-bridge/proxy.sh"\n' + END + '\n')
 SYNC_COMMAND = 'source "$HOME/.config/ssh-proxy-bridge/proxy.sh"'
 HEARTBEAT_INTERVAL = 10
 HEARTBEAT_TIMEOUT = 6
@@ -202,6 +204,9 @@ class Bridge:
         # Session-only credentials support reconnect; never written to profiles.
         self._secret = ""
         self.reconnecting = False
+        self.ide_config_results: dict[str, dict] = {}
+        self.last_bashrc_status: str | None = None
+        self.remote_login_shell: str = ""
 
     @property
     def connected(self):
@@ -312,9 +317,42 @@ class Bridge:
             self.client = None
             raise
 
+    def _read_sftp_bounded(self, sftp, path: str, limit: int = 2_000_000) -> tuple[bytes, int | None]:
+        try:
+            st = sftp.stat(path)
+            mode = (st.st_mode & 0o777) if st.st_mode is not None else None
+            with sftp.file(path, "r") as stream:
+                data = stream.read(limit + 1)
+        except FileNotFoundError:
+            return b"", None
+        if len(data) > limit:
+            raise RuntimeError(f"{posixpath.basename(path)} 超过 2MB，未修改；请手动检查后重试")
+        return data, mode
+
+    def _atomic_write_bashrc(self, sftp, bashrc: str, original: bytes, updated: bytes, mode: int | None):
+        temporary = f"{bashrc}.{self.token}.tmp"
+        target_mode = mode if mode is not None else 0o644
+        try:
+            with sftp.file(temporary, "w") as stream:
+                stream.write(updated)
+            sftp.chmod(temporary, target_mode)
+            current, _ = self._read_sftp_bounded(sftp, bashrc)
+            if current != original:
+                raise RuntimeError(".bashrc 在修改期间发生并发变更，已中止写入以保护最新内容，请重试。")
+            sftp.posix_rename(temporary, bashrc)
+        finally:
+            try:
+                sftp.remove(temporary)
+            except FileNotFoundError:
+                pass
+
     def _install(self):
         # Files live in this SSH user's home; no sudo or system configuration.
         self.command('umask 077; mkdir -p "$HOME/.config/ssh-proxy-bridge"; chmod 700 "$HOME/.config/ssh-proxy-bridge"')
+        try:
+            self.remote_login_shell = self.command('printf "%s" "${SHELL:-}"', timeout=5).strip()
+        except Exception:
+            self.remote_login_shell = ""
         with self.client.open_sftp() as sftp:
             for local, remote in (
                 ("remote_hook.sh", "proxy.sh"),
@@ -324,30 +362,50 @@ class Bridge:
                 content = (ASSET_DIR / local).read_text(encoding="utf-8").replace("\r\n", "\n")
                 destination = posixpath.join(self.remote_base, remote)
                 temporary = destination + "." + self.token
-                with sftp.file(temporary, "w") as stream:
-                    stream.write(content.encode("utf-8"))
-                sftp.chmod(temporary, 0o600)
-                sftp.posix_rename(temporary, destination)
-            bashrc = posixpath.join(posixpath.dirname(posixpath.dirname(self.remote_base)), ".bashrc")
-            try:
-                with sftp.file(bashrc, "r") as stream:
-                    original = stream.read(2_000_001)
-            except FileNotFoundError:
-                original = b""
-            if len(original) > 2_000_000:
-                raise RuntimeError(".bashrc 超过 2MB，未修改；请手动检查后重试")
+                try:
+                    with sftp.file(temporary, "w") as stream:
+                        stream.write(content.encode("utf-8"))
+                    sftp.chmod(temporary, 0o600)
+                    sftp.posix_rename(temporary, destination)
+                finally:
+                    try:
+                        sftp.remove(temporary)
+                    except FileNotFoundError:
+                        pass
+            home = posixpath.dirname(posixpath.dirname(self.remote_base))
+            bashrc = posixpath.join(home, ".bashrc")
+            original, mode = self._read_sftp_bounded(sftp, bashrc)
             text = original.decode("utf-8", "replace")
-            if START not in text:
+            plan = plan_bashrc_update(text)
+            self.last_bashrc_status = plan.status
+            if plan.changed:
                 backup = bashrc + ".ssh-proxy-bridge.backup"
                 try:
                     sftp.stat(backup)
+                    has_initial_backup = True
                 except FileNotFoundError:
+                    has_initial_backup = False
+                if not has_initial_backup:
                     with sftp.file(backup, "w") as stream:
                         stream.write(original)
                     sftp.chmod(backup, 0o600)
-                with sftp.file(bashrc, "a") as stream:
-                    stream.write(INIT_BLOCK.encode("utf-8"))
-                self.emit("log", "已添加 Bash 同步入口，并备份原 .bashrc。现有终端请使用界面的“复制终端同步命令”。")
+                elif plan.status in ("migrated", "migrated_duplicates"):
+                    pre_migrate = bashrc + ".ssh-proxy-bridge.pre-migrate.backup"
+                    with sftp.file(pre_migrate, "w") as stream:
+                        stream.write(original)
+                    sftp.chmod(pre_migrate, 0o600)
+                self._atomic_write_bashrc(sftp, bashrc, original, plan.content.encode("utf-8"), mode)
+                if plan.status == "installed":
+                    self.emit("log", "已在 .bashrc 顶部添加 Bash 同步入口（支持非交互式 SSH），并备份原 .bashrc。")
+                elif plan.status == "migrated":
+                    self.emit("log", "已自动将旧版 .bashrc 代理同步入口迁移至非交互式返回之前，新 SSH 会话和 IDE 后台可直接继承代理。")
+                elif plan.status == "migrated_duplicates":
+                    self.emit("log", "已自动清理重复的 .bashrc 托管块并迁移至文件顶部。")
+            if self.remote_login_shell and posixpath.basename(self.remote_login_shell) != "bash":
+                self.emit(
+                    "log",
+                    f"检测到远程默认 Shell 为 {self.remote_login_shell}（非 Bash）：自动注入仅适用于 ~/.bashrc，请按需在对应 Shell 中加载 ~/.config/ssh-proxy-bridge/proxy.sh。",
+                )
 
     def _control(self, operation: str, token: str | None = None):
         args = [operation, token or self.token, str(self.profile.remote_port), self.profile.routing_domains]
@@ -360,24 +418,47 @@ class Bridge:
 
     def _editor_managers(self, sftp, home: str):
         return (
-            RemoteVSCodeProxy(sftp, home, self.remote_base, self.token),
-            RemoteVSCodeProxy(
-                sftp,
-                home,
-                self.remote_base,
-                self.token,
-                server_dir=".antigravity-server",
-                journal_name="antigravity-proxy.json",
-                require_server_dir=True,
+            ("vscode", RemoteVSCodeProxy(sftp, home, self.remote_base, self.token)),
+            (
+                "antigravity_legacy",
+                RemoteVSCodeProxy(
+                    sftp,
+                    home,
+                    self.remote_base,
+                    self.token,
+                    server_dir=".antigravity-server",
+                    journal_name="antigravity-proxy.json",
+                    require_server_dir=True,
+                ),
             ),
         )
 
     def _configure_vscode(self):
+        results: dict[str, dict] = {}
+        configured: list[str] = []
+        skipped: list[str] = []
         with self.client.open_sftp() as sftp:
             home = posixpath.dirname(posixpath.dirname(self.remote_base))
-            for manager in self._editor_managers(sftp, home):
-                manager.apply(self.profile.remote_port, self.profile.routing_domains)
-        self.emit("log", "已配置远程 VS Code / Codex / Antigravity 代理。首次启用请在远程编辑器重载窗口。")
+            for target_id, manager in self._editor_managers(sftp, home):
+                try:
+                    status = manager.apply(self.profile.remote_port, self.profile.routing_domains)
+                    results[target_id] = {"status": status, "error": None}
+                    if status == "configured":
+                        configured.append(target_id)
+                    else:
+                        skipped.append(target_id)
+                except Exception as exc:
+                    results[target_id] = {"status": "failed", "error": str(exc)}
+                    self.ide_config_results = results
+                    raise
+        self.ide_config_results = results
+        summary_parts = []
+        if configured:
+            summary_parts.append("已写入配置：" + ", ".join(configured))
+        if skipped:
+            summary_parts.append("未检测到目录已跳过：" + ", ".join(skipped))
+        summary_parts.append("Antigravity Hub / Codex 通过非交互式 Bash 环境变量继承代理")
+        self.emit("log", "远程 IDE 代理同步完成（" + "；".join(summary_parts) + "）。如旧后台进程未继承代理，请在诊断中重启对应后台。")
 
     def _restore_vscode(self, force=False):
         if not self.remote_base:
@@ -385,11 +466,87 @@ class Bridge:
         restored = False
         with self.client.open_sftp() as sftp:
             home = posixpath.dirname(posixpath.dirname(self.remote_base))
-            for manager in self._editor_managers(sftp, home):
+            for _, manager in self._editor_managers(sftp, home):
                 if manager.restore(force=force):
                     restored = True
         if restored:
             self.emit("log", "已恢复远程编辑器原代理设置，保留期间手动修改的配置。")
+
+    def inspect_shell_status(self) -> dict:
+        if not self.connected or not self.remote_base:
+            return {
+                "connected": False,
+                "loginShell": "",
+                "isBash": None,
+                "bashrc": None,
+                "nonInteractiveProxy": None,
+                "nonInteractiveNoProxy": None,
+                "nonInteractiveOk": False,
+            }
+        home = posixpath.dirname(posixpath.dirname(self.remote_base))
+        bashrc = posixpath.join(home, ".bashrc")
+        with self.client.open_sftp() as sftp:
+            original, _ = self._read_sftp_bounded(sftp, bashrc)
+        bashrc_info = inspect_bashrc(original.decode("utf-8", "replace"))
+        login_shell = self.remote_login_shell
+        if not login_shell:
+            try:
+                login_shell = self.command('printf "%s" "${SHELL:-}"', timeout=5).strip()
+                self.remote_login_shell = login_shell
+            except Exception:
+                login_shell = ""
+        is_bash = (posixpath.basename(login_shell) == "bash") if login_shell else True
+        # Simulate real non-interactive SSH Bash execution sourcing ~/.bashrc.
+        probe_script = (
+            'bash -c \'[ -r "$HOME/.bashrc" ] && . "$HOME/.bashrc"; '
+            'printf "%s\\n%s\\n%s\\n" "${http_proxy-}" "${https_proxy-}" "${no_proxy-}"\''
+        )
+        non_http = non_https = non_no_proxy = ""
+        try:
+            lines = self.command(probe_script, timeout=8).splitlines()
+            non_http = lines[0] if len(lines) > 0 else ""
+            non_https = lines[1] if len(lines) > 1 else ""
+            non_no_proxy = lines[2] if len(lines) > 2 else ""
+        except Exception:
+            pass
+        expected = f"http://127.0.0.1:{self.profile.remote_port}" if (self.enabled and self.profile) else None
+        non_ok = bool(expected and non_http == expected and non_https == expected)
+        return {
+            "connected": True,
+            "loginShell": login_shell,
+            "isBash": is_bash,
+            "bashrc": bashrc_info,
+            "expectedProxy": expected,
+            "nonInteractiveHttpProxy": non_http or None,
+            "nonInteractiveHttpsProxy": non_https or None,
+            "nonInteractiveNoProxy": non_no_proxy or None,
+            "nonInteractiveOk": non_ok,
+        }
+
+    def inspect_ide_status(self) -> dict:
+        if not self.connected:
+            raise RuntimeError("请先连接服务器")
+        expected_port = self.profile.remote_port if (self.enabled and self.profile) else None
+        editor_sync = bool(self.profile and self.profile.vscode_proxy)
+        raw = self.command(build_remote_ide_inspect_command(expected_port), timeout=15)
+        parsed = parse_json_output(raw)
+        merged = merge_ide_config_status(parsed, self.ide_config_results, editor_sync)
+        merged["shell"] = self.inspect_shell_status()
+        merged["checkedAt"] = int(time.time() * 1000)
+        return merged
+
+    def restart_ide_backend(self, target: str, pids: list[int] | None = None) -> dict:
+        if not self.connected:
+            raise RuntimeError("请先连接服务器")
+        raw = self.command(build_remote_ide_restart_command(target, pids), timeout=15)
+        result = parse_json_output(raw)
+        stopped = result.get("stopped", [])
+        still = result.get("stillRunning", [])
+        self.emit(
+            "log",
+            f"已向远程 {target} 后台进程发送温和停止信号（已停止 {len(stopped)} 个，仍在运行 {len(still)} 个）。请重新连接对应 IDE 并验证代理环境。",
+        )
+        return result
 
     def _relay_supported(self) -> bool:
         if not self.profile or not self.profile.stable_relay or not self.remote_base:
@@ -708,10 +865,22 @@ class Bridge:
                 self.emit("state", "connected")
             self.emit("log", "代理已关闭，隧道已释放。已同步的 Bash 终端会在下一次提示符时恢复原设置。")
 
+    def request_stop(self):
+        """Interrupt in-flight connect/reconnect/remote waits during bounded shutdown."""
+        self.stop.set()
+        self._close_streams()
+        client = self.client
+        if client is not None and (self.reconnecting or not self.connected):
+            try:
+                client.close()
+            except Exception:
+                pass
+
     def _disconnect(self):
         self.stop.set()
         self._secret = ""
         self.reconnecting = False
+        self.ide_config_results = {}
         try:
             if self.enabled and self.connected:
                 self.disable(force=False)
@@ -723,17 +892,47 @@ class Bridge:
             self.client = None
             self.forwarding = False
 
-    def disconnect(self):
+    def disconnect(self, timeout: float | None = None):
         # Wake a reconnect backoff immediately and interrupt an in-flight login.
         self.stop.set()
         if self.reconnecting and self.client:
             self.client.close()
-        with self.lock:
+        if timeout is None:
+            with self.lock:
+                try:
+                    self._disconnect()
+                finally:
+                    self.emit("state", "disconnected")
+                    self.emit("log", "SSH 已断开。")
+            return
+        done = threading.Event()
+
+        def worker():
             try:
-                self._disconnect()
+                with self.lock:
+                    try:
+                        self._disconnect()
+                    finally:
+                        self.emit("state", "disconnected")
+                        self.emit("log", "SSH 已断开。")
             finally:
-                self.emit("state", "disconnected")
-                self.emit("log", "SSH 已断开。")
+                done.set()
+
+        t = threading.Thread(target=worker, daemon=True)
+        t.start()
+        if not done.wait(timeout):
+            # Remote did not respond within shutdown budget; tear down local transport
+            # and rely on the remote 45s lease for safe fallback.
+            self._close_streams()
+            client = self.client
+            if client is not None:
+                try:
+                    client.close()
+                except Exception:
+                    pass
+            self.enabled = False
+            self.forwarding = False
+            self.emit("state", "disconnected")
 
     def _monitor(self):
         # Capture the event to prevent an old monitor surviving a reconnect.
@@ -845,17 +1044,10 @@ class Bridge:
             self._stop_remote_relay()
             with self.client.open_sftp() as sftp:
                 bashrc = posixpath.join(posixpath.dirname(posixpath.dirname(self.remote_base)), ".bashrc")
-                with sftp.file(bashrc, "r") as stream:
-                    content = stream.read(2_000_001)
-                start, end = START.encode(), END.encode()
-                if len(content) > 2_000_000:
-                    raise RuntimeError(".bashrc 文件过大，未修改")
-                if start in content and end in content:
-                    first = content.index(start)
-                    last = content.index(end, first) + len(end)
-                    if content[last:last+2] == b"\r\n": last += 2
-                    elif content[last:last+1] == b"\n": last += 1
-                    with sftp.file(bashrc, "w") as stream:
-                        stream.write(content[:first] + content[last:])
+                original, mode = self._read_sftp_bounded(sftp, bashrc)
+                text = original.decode("utf-8", "replace")
+                updated, removed = plan_bashrc_removal(text)
+                if removed:
+                    self._atomic_write_bashrc(sftp, bashrc, original, updated.encode("utf-8"), mode)
             # Keep proxy.sh so shells that already installed the hook can restore.
             self.emit("log", "已移除 .bashrc 的自动同步入口。原配置备份与恢复脚本保留，不影响新终端。")

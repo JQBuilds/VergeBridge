@@ -130,9 +130,21 @@ mod app_init {
             crate::cmd::reverse_proxy::spb_get_state,
             crate::cmd::reverse_proxy::spb_request,
             crate::cmd::reverse_proxy::spb_get_mixed_port,
+            crate::cmd::reverse_proxy::spb_engine_status,
+            crate::cmd::reverse_proxy::spb_retry_engine,
+            crate::cmd::reverse_proxy::spb_restart_engine,
+            crate::cmd::reverse_proxy::spb_get_diagnostics,
+            crate::cmd::reverse_proxy::spb_export_diagnostics,
         ];
         move |invoke: tauri::ipc::Invoke<tauri::Wry>| match invoke.message.command() {
-            "spb_get_state" | "spb_request" | "spb_get_mixed_port" => reverse_proxy(invoke),
+            "spb_get_state"
+            | "spb_request"
+            | "spb_get_mixed_port"
+            | "spb_engine_status"
+            | "spb_retry_engine"
+            | "spb_restart_engine"
+            | "spb_get_diagnostics"
+            | "spb_export_diagnostics" => reverse_proxy(invoke),
             _ => builder.invoke_handler()(invoke),
         }
     }

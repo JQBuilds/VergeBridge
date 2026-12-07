@@ -1,4 +1,4 @@
-name: Release macOS Builds
+name: Release Cross-Platform Builds
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to attach macOS assets to (defaults to current ref name)"
+        description: "Release tag to attach build assets to (defaults to current ref name)"
         required: false
         type: string
 
@@ -15,8 +15,28 @@ permissions:
   contents: write
 
 jobs:
+  test-linux:
+    name: Test spb-engine (Linux Bash & Python)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install spb-engine dependencies and run full Linux test suite
+        shell: bash
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r spb-engine/requirements.txt pytest
+          pytest -v spb-engine/tests
+
   build-macos:
     name: Build macOS (${{ matrix.arch_label }})
+    needs: test-linux
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -26,10 +46,12 @@ jobs:
             rust_target: aarch64-apple-darwin
             platform_key: darwin-aarch64
             arch_label: aarch64
+            expected_arch: arm64
           - runner: macos-15-intel
             rust_target: x86_64-apple-darwin
             platform_key: darwin-x86_64
             arch_label: x64
+            expected_arch: x86_64
 
     steps:
       - name: Checkout repository
@@ -52,7 +74,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install spb-engine dependencies and run tests
+      - name: Install spb-engine dependencies and run unit tests
         shell: bash
         run: |
           python3 -m pip install --upgrade pip
@@ -85,6 +107,15 @@ jobs:
         shell: bash
         run: bash scripts/build-spb-engine.sh
 
+      - name: Verify packaged macOS spb-engine sidecar (including 20 restarts)
+        shell: bash
+        env:
+          SPB_ENGINE_BIN: src-tauri/sidecar/spb-engine-${{ matrix.rust_target }}
+        run: |
+          file "$SPB_ENGINE_BIN"
+          lipo -archs "$SPB_ENGINE_BIN" | grep -q "${{ matrix.expected_arch }}"
+          pytest -v spb-engine/tests/test_packaged_engine.py
+
       - name: Build signed VergeBridge macOS bundles
         shell: bash
         env:
@@ -92,6 +123,16 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         run: pnpm tauri build --target ${{ matrix.rust_target }} --bundles app,dmg
+
+      - name: Verify bundled spb-engine inside VergeBridge.app
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_ENGINE="target/${{ matrix.rust_target }}/release/bundle/macos/VergeBridge.app/Contents/MacOS/spb-engine"
+          test -x "$APP_ENGINE"
+          file "$APP_ENGINE"
+          lipo -archs "$APP_ENGINE" | grep -q "${{ matrix.expected_arch }}"
+          SPB_ENGINE_BIN="$APP_ENGINE" pytest -v spb-engine/tests/test_packaged_engine.py -k "handshake"
 
       - name: Stage macOS release assets
         shell: bash
@@ -130,10 +171,106 @@ jobs:
           name: macos-${{ matrix.arch_label }}
           path: release-assets-${{ matrix.arch_label }}
 
-  publish-macos-release:
-    name: Upload macOS Assets & Update latest.json
-    needs: build-macos
-    if: always() && !cancelled()
+  build-windows:
+    name: Build Windows (x64)
+    needs: test-linux
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag }}"
+          if (-not $tag) { $tag = $env:GITHUB_REF_NAME }
+          $version = $tag.TrimStart('v')
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install spb-engine dependencies and run unit tests
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r spb-engine/requirements.txt "pyinstaller>=6,<7" pytest
+          python -m pytest -q spb-engine/tests
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install frontend dependencies
+        shell: pwsh
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare upstream sidecars and geo databases
+        shell: pwsh
+        run: node scripts/prebuild.mjs x86_64-pc-windows-msvc
+
+      - name: Build spb-engine sidecar
+        shell: pwsh
+        run: pwsh -File scripts/build-spb-engine.ps1 -Python python
+
+      - name: Verify packaged Windows spb-engine sidecar (including 20 restarts)
+        shell: pwsh
+        env:
+          SPB_ENGINE_BIN: src-tauri\sidecar\spb-engine-x86_64-pc-windows-msvc.exe
+        run: python -m pytest -v spb-engine/tests/test_packaged_engine.py
+
+      - name: Build signed VergeBridge Windows NSIS installer
+        shell: pwsh
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis
+
+      - name: Stage Windows release assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = "release-assets-win-x64"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $nsisDir = "target\x86_64-pc-windows-msvc\release\bundle\nsis"
+          $exeSrc = Get-ChildItem -Path $nsisDir -Filter "*-setup.exe" | Select-Object -First 1
+          $sigSrc = Get-ChildItem -Path $nsisDir -Filter "*-setup.exe.sig" | Select-Object -First 1
+          $version = "${{ steps.meta.outputs.version }}"
+          $exeName = "VergeBridge_${version}_x64-setup.exe"
+          $sigName = "VergeBridge_${version}_x64-setup.exe.sig"
+          Copy-Item -LiteralPath $exeSrc.FullName -Destination (Join-Path $out $exeName) -Force
+          Copy-Item -LiteralPath $sigSrc.FullName -Destination (Join-Path $out $sigName) -Force
+          @{
+            platform = "windows-x86_64"
+            asset = $exeName
+            sig_file = $sigName
+          } | ConvertTo-Json | Out-File -FilePath (Join-Path $out "platform-entry.json") -Encoding utf8
+          Get-ChildItem $out
+
+      - name: Upload staged Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: release-assets-win-x64
+
+  publish-release:
+    name: Upload Cross-Platform Assets & Update latest.json
+    needs: [test-linux, build-macos, build-windows]
     runs-on: ubuntu-latest
     steps:
       - name: Determine release tag
@@ -148,12 +285,12 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Download macOS artifacts
+      - name: Download staged artifacts
         uses: actions/download-artifact@v4
         with:
           path: staged
 
-      - name: Ensure GitHub Release exists and upload macOS binaries
+      - name: Generate SHA256SUMS.txt and upload all release assets
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -165,15 +302,18 @@ jobs:
             gh release create "$TAG" --title "VergeBridge $TAG" --notes "VergeBridge $TAG"
           fi
 
+          mkdir -p upload
           shopt -s nullglob
-          FILES=(staged/macos-*/*.dmg staged/macos-*/*.app.tar.gz staged/macos-*/*.app.tar.gz.sig)
-          if [ "${#FILES[@]}" -eq 0 ]; then
-            echo "No macOS build artifacts produced; skipping upload."
-            exit 1
-          fi
-          gh release upload "$TAG" "${FILES[@]}" --clobber
+          for f in staged/macos-*/*.dmg staged/macos-*/*.app.tar.gz staged/macos-*/*.app.tar.gz.sig staged/windows-*/*.exe staged/windows-*/*.exe.sig; do
+            cp "$f" upload/
+          done
 
-      - name: Merge macOS platforms into latest.json
+          (cd upload && sha256sum *.dmg *.exe > SHA256SUMS.txt)
+          cat upload/SHA256SUMS.txt
+
+          gh release upload "$TAG" upload/* --clobber
+
+      - name: Merge all platforms into latest.json
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -208,9 +348,9 @@ jobs:
           data["pub_date"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           platforms = data.setdefault("platforms", {})
 
-          for meta_path in sorted(glob.glob("staged/macos-*/platform-entry.json")):
+          for meta_path in sorted(glob.glob("staged/*/platform-entry.json")):
               folder = os.path.dirname(meta_path)
-              with open(meta_path, "r", encoding="utf-8") as fh:
+              with open(meta_path, "r", encoding="utf-8-sig") as fh:
                   entry = json.load(fh)
               with open(os.path.join(folder, entry["sig_file"]), "r", encoding="utf-8") as fh:
                   sig = fh.read().strip()
@@ -224,4 +364,5 @@ jobs:
               fh.write("\n")
           PY
 
+          cat manifest/latest.json
           gh release upload "$TAG" manifest/latest.json --clobber

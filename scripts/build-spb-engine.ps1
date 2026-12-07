@@ -23,7 +23,7 @@ if (-not $Python) {
 $build = Join-Path $root 'target/spb-engine'
 $dist = Join-Path $build 'dist'
 $work = Join-Path $build 'work'
-& $Python @pythonArgs -m PyInstaller --noconfirm --distpath $dist --workpath $work (Join-Path $root 'spb-engine/spb_engine.spec')
+& $Python @pythonArgs -m PyInstaller --clean --noconfirm --distpath $dist --workpath $work (Join-Path $root 'spb-engine/spb_engine.spec')
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed' }
 
 $destination = Join-Path $root 'src-tauri/sidecar'

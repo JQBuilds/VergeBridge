@@ -1,5 +1,6 @@
-# SSH Proxy Bridge: Bash prompt integration, sourced by ~/.bashrc.
-# No network requests are made while drawing a shell prompt.
+# SSH Proxy Bridge: Bash prompt & non-interactive SSH integration, sourced by ~/.bashrc.
+# spb-hook-version: 2
+# No network requests are made and no output is printed to stdout/stderr.
 _spb_vars='http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY no_proxy NO_PROXY'
 
 _spb_restore() {

@@ -1268,6 +1268,22 @@ export interface TranslationResources {
         connection: {
           title: string
         }
+        diagnostics: {
+          button: string
+          checksSection: string
+          engineSection: string
+          export: string
+          exported: string
+          exportTitle: string
+          hint: string
+          logsSection: string
+          noLogs: string
+          runAll: string
+          running: string
+          runWithOauth: string
+          title: string
+          view: string
+        }
         dialog: {
           deleteMessage: string
           deleteTitle: string
@@ -1275,6 +1291,32 @@ export interface TranslationResources {
           helpTitle: string
           uninstallMessage: string
           uninstallTitle: string
+        }
+        engine: {
+          recovering: string
+          restart: string
+          restartConfirmMessage: string
+          restartConfirmTitle: string
+          restarted: string
+          retry: string
+          sessionInterrupted: string
+          staleBadge: string
+          staleNotice: string
+          starting: string
+        }
+        engineErrors: {
+          backoff: string
+          binaryMissing: string
+          connectionRefused: string
+          earlyEof: string
+          handshakeInvalid: string
+          handshakeTimeout: string
+          healthFailed: string
+          requestFailed: string
+          shuttingDown: string
+          startFailed: string
+          stoppedUnexpectedly: string
+          unknown: string
         }
         feedback: {
           copied: string
@@ -1303,6 +1345,42 @@ export interface TranslationResources {
           accept: string
           message: string
           reject: string
+          title: string
+        }
+        ide: {
+          checking: string
+          checkNow: string
+          commandCopied: string
+          config: {
+            configured: string
+            failed: string
+            shellEnv: string
+            skipped: string
+          }
+          confirmStopBackend: string
+          connectHint: string
+          copyRestartCmd: string
+          nonBashShell: string
+          noProxyEnv: string
+          restartConfirmMessage: string
+          restartConfirmTitle: string
+          restartDone: string
+          restartGuidance: string
+          shellCorrupted: string
+          shellNeedsMigration: string
+          shellNotInherited: string
+          shellReady: string
+          shellStandby: string
+          status: {
+            notInstalled: string
+            notRunning: string
+            proxyInherited: string
+            restartRequired: string
+            running: string
+            verificationUnavailable: string
+          }
+          stopBackend: string
+          subtitle: string
           title: string
         }
         localState: {

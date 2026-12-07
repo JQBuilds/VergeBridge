@@ -64,7 +64,12 @@ def test_health_and_state_require_token(api):
         assert call(path, token=None)[0] == 401
         assert call(path, token="bad")[0] == 401
     assert call("/settings", {"autoSyncMixedPort": False}, token="bad")[0] == 401
-    assert call("/health") == (200, {"ok": True})
+    code, health = call("/health")
+    assert code == 200
+    assert health["ok"] is True
+    assert health["version"] == "1.1.0"
+    assert health["protocol"] == 2
+    assert health["stopping"] is False
     code, state = call("/state")
     assert code == 200
     assert state["state"] == "disconnected"
@@ -186,3 +191,42 @@ def test_ticker_reports_speed_relays_and_history(api):
     assert state["upBps"] == pytest.approx(state["downBps"] * 2, rel=0.1)
     assert state["history30s"][-1] == {"up": state["upBps"], "down": state["downBps"]}
     assert wait_for_state(call, lambda state: state["upBps"] == 0)["uptimeSec"] >= 1
+
+
+def test_shutdown_is_bounded_when_activity_hangs(tmp_path):
+    engine = Engine(tmp_path)
+    started = threading.Event()
+    release = threading.Event()
+
+    def hanging_connect(_profile, _secret):
+        started.set()
+        release.wait(10)
+
+    engine.bridge.connect = hanging_connect
+    engine.action("connect", lambda: engine.bridge.connect(None, ""), background=True, profile=type("P", (), {"id": "p1", "remote_port": 17890, "proxy_host": "127.0.0.1", "proxy_port": 7890})())
+    assert started.wait(2)
+
+    t0 = time.monotonic()
+    engine.shutdown(lambda: None, activity_timeout=0.3, disconnect_timeout=0.3)
+    elapsed = time.monotonic() - t0
+    assert engine.finished.is_set()
+    assert elapsed < 2.0, f"Shutdown must be bounded, took {elapsed:.2f}s"
+    # Duplicate shutdown must be idempotent and immediate
+    engine.shutdown(lambda: None, activity_timeout=0.3, disconnect_timeout=0.3)
+    release.set()
+
+
+def test_ide_restart_requires_explicit_confirmation(api):
+    call, _ = api
+    assert call("/ide/restart", {"target": "antigravity_hub"})[0] == 400
+    assert call("/ide/restart", {"target": "antigravity_hub", "confirm": False})[0] == 400
+
+
+def test_diagnostics_endpoint_when_disconnected(api):
+    call, _ = api
+    code, report = call("/diagnostics/run", {"includeOauthCheck": False})
+    assert code == 200
+    assert report["connected"] is False
+    assert report["engineVersion"] == "1.1.0"
+    ids = {item["id"] for item in report["checks"]}
+    assert {"local_mixed_port", "engine_health", "ssh_connection"} <= ids

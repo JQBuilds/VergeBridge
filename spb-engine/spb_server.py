@@ -2,6 +2,7 @@
 import hmac
 import json
 import os
+import signal
 import socket
 import sys
 import threading
@@ -13,7 +14,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from bridge import APP_DIR, ASSET_DIR, Bridge, Profile, ProfileStore, import_ssh_config, unique_imports
+from diagnostics import run_diagnostics
 from mirrors import RemoteMirrors
+
+ENGINE_VERSION = "1.1.0"
+PROTOCOL_VERSION = 2
 
 
 class Conflict(ValueError):
@@ -30,6 +35,8 @@ def profile_from_json(data):
 
 class Engine:
     def __init__(self, directory=APP_DIR):
+        self.version = ENGINE_VERSION
+        self.started_at = time.monotonic()
         self.lock = threading.Condition()
         self.stopping = threading.Event()
         self.finished = threading.Event()
@@ -47,6 +54,7 @@ class Engine:
             activeProfileId=None, relayActive=False, tunnelPort=0, remotePort=None,
             proxyHost=None, proxyPort=None, bytesUp=0, bytesDown=0, upBps=0,
             downBps=0, activeRelays=0, startedAt=None, uptimeSec=0, pendingHostKey=None,
+            engineVersion=self.version, ideStatus=None, shellStatus=None,
         )
         self.profiles = []
         try:
@@ -91,7 +99,10 @@ class Engine:
                 self.status.update(state=value, relayActive=self.bridge.relay_active if value == "enabled" else False,
                                    tunnelPort=self.bridge.tunnel_port if value == "enabled" else 0)
                 if value == "disconnected":
-                    self.status.update(activeProfileId=None, remotePort=None, proxyHost=None, proxyPort=None)
+                    self.status.update(
+                        activeProfileId=None, remotePort=None, proxyHost=None, proxyPort=None,
+                        ideStatus=None, shellStatus=None,
+                    )
                 if value == "enabled":
                     now = time.monotonic()
                     self.proxy_started = now
@@ -266,18 +277,78 @@ class Engine:
             self.logs.clear()
         return {"ok": True}
 
-    def shutdown(self, stop_server):
+    def inspect_ide(self, _):
+        result = self.bridge.inspect_ide_status()
+        with self.lock:
+            self.status["ideStatus"] = result
+            self.status["shellStatus"] = result.get("shell")
+        return result
+
+    def restart_ide(self, data):
+        if data.get("confirm") is not True:
+            raise ValueError("Explicit user confirmation is required before restarting an IDE backend")
+        target = data.get("target")
+        if not isinstance(target, str) or not target:
+            raise ValueError("A valid IDE target is required")
+        pids = data.get("pids")
+        if pids is not None and (not isinstance(pids, list) or not all(type(p) is int for p in pids)):
+            raise ValueError("pids must be a list of integers")
+        result = self.bridge.restart_ide_backend(target, pids)
+        try:
+            refreshed = self.bridge.inspect_ide_status()
+            with self.lock:
+                self.status["ideStatus"] = refreshed
+                self.status["shellStatus"] = refreshed.get("shell")
+            result["ideStatus"] = refreshed
+        except Exception:
+            pass
+        return result
+
+    def run_diagnostics(self, data):
+        include_oauth = bool(data.get("includeOauthCheck", False))
+        return run_diagnostics(self, include_oauth_check=include_oauth)
+
+    def health(self):
+        return {
+            "ok": not self.stopping.is_set(),
+            "pid": os.getpid(),
+            "version": self.version,
+            "protocol": PROTOCOL_VERSION,
+            "uptimeSec": int(max(0.0, time.monotonic() - self.started_at)),
+            "stopping": self.stopping.is_set(),
+        }
+
+    def shutdown(self, stop_server, *, activity_timeout: float = 3.0, disconnect_timeout: float = 2.5):
         with self.lock:
             if self.stopping.is_set():
                 return
             self.stopping.set()
             if self.host_key_response:
                 self.host_key_response[0].set()
+            self.lock.notify_all()
         try:
+            self.bridge.request_stop()
             stop_server()
             with self.lock:
-                self.lock.wait_for(lambda: not self.status["activity"])
-            self.bridge.disconnect()
+                self.lock.wait_for(lambda: not self.status["activity"], timeout=activity_timeout)
+            disconnect_done = threading.Event()
+            disconnect_err: list[Exception] = []
+
+            def run_disconnect():
+                try:
+                    try:
+                        self.bridge.disconnect(timeout=disconnect_timeout)
+                    except TypeError:
+                        self.bridge.disconnect()
+                except Exception as exc:
+                    disconnect_err.append(exc)
+                finally:
+                    disconnect_done.set()
+
+            threading.Thread(target=run_disconnect, daemon=True).start()
+            disconnect_done.wait(timeout=disconnect_timeout + 0.5)
+            if disconnect_err:
+                raise disconnect_err[0]
         except Exception as exc:
             self.emit("log", f"Bridge shutdown failed: {exc}")
         finally:
@@ -285,11 +356,15 @@ class Engine:
 
 
 class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
     def __init__(self, token, engine):
         if not token:
             raise ValueError("SPB_TOKEN is required")
         self.token = token.encode()
         self.engine = engine
+        self._serving = threading.Event()
         self.actions = {
             "/profiles/save": engine.save_profile,
             "/profiles/delete": engine.delete_profile,
@@ -300,11 +375,22 @@ class Server(ThreadingHTTPServer):
             "/hostkey/respond": engine.respond_host_key,
             "/logs/clear": engine.clear_logs,
             "/mirrors/call": engine.call_mirrors,
+            "/ide/inspect": engine.inspect_ide,
+            "/ide/restart": engine.restart_ide,
+            "/diagnostics/run": engine.run_diagnostics,
         }
         super().__init__(("127.0.0.1", 0), Handler)
 
+    def serve_forever(self, poll_interval=0.25):
+        self._serving.set()
+        super().serve_forever(poll_interval=poll_interval)
+
+    def _safe_shutdown_http(self):
+        if self._serving.is_set():
+            self.shutdown()
+
     def stop(self):
-        self.engine.shutdown(self.shutdown)
+        self.engine.shutdown(self._safe_shutdown_http)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -330,7 +416,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authenticated():
             return
         if self.path == "/health":
-            self.send_json(200, {"ok": True})
+            self.send_json(200, self.server.engine.health())
         elif self.path == "/state":
             self.send_json(200, self.server.engine.snapshot())
         else:
@@ -355,7 +441,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 self.send_json(200, {"ok": True})
             finally:
-                self.server.stop()
+                # Run shutdown off the handler thread so the HTTP response flushes cleanly.
+                threading.Thread(target=self.server.stop, daemon=True).start()
             return
         engine = self.server.engine
         name = self.path.removeprefix("/")
@@ -383,6 +470,11 @@ def main():
     token = os.environ.get("SPB_TOKEN")
     if not token:
         sys.exit("SPB_TOKEN is required")
+    # Reserve stdout exclusively for the single-line JSON handshake so third-party
+    # warnings or prints can never corrupt the sidecar protocol.
+    handshake_out = sys.stdout
+    sys.stdout = sys.stderr
+
     engine = Engine()
     with Server(token, engine) as server:
         def watch_parent():
@@ -390,15 +482,40 @@ def main():
                 # Drain any input without interpreting it as commands.
                 while os.read(sys.stdin.fileno(), 4096):
                     pass
+            except OSError:
+                pass
             finally:
                 server.stop()
 
+        def handle_signal(_signum, _frame):
+            threading.Thread(target=server.stop, daemon=True).start()
+
+        for sig_name in ("SIGTERM", "SIGINT"):
+            sig = getattr(signal, sig_name, None)
+            if sig is not None:
+                try:
+                    signal.signal(sig, handle_signal)
+                except (OSError, ValueError):
+                    pass
+
+        serve_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        serve_thread.start()
+        server._serving.wait(timeout=2.0)
+
         threading.Thread(target=engine.ticker, daemon=True).start()
         threading.Thread(target=watch_parent, daemon=True).start()
-        print(json.dumps({"port": server.server_port, "pid": os.getpid()}), flush=True)
-        server.serve_forever()
-    # Shutdown can be initiated by either a daemon HTTP worker or the stdin watcher.
-    engine.finished.wait()
+
+        handshake = {
+            "port": server.server_port,
+            "pid": os.getpid(),
+            "version": ENGINE_VERSION,
+            "protocol": PROTOCOL_VERSION,
+        }
+        handshake_out.write(json.dumps(handshake) + "\n")
+        handshake_out.flush()
+
+        engine.finished.wait()
+        serve_thread.join(timeout=2.0)
 
 
 if __name__ == "__main__":

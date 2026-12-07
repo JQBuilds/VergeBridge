@@ -20,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-RELAY_VERSION = "1"
+RELAY_VERSION = "2"
 CHUNK_SIZE = 256 * 1024
 MAX_CONCURRENT = 512
 
