@@ -47,6 +47,8 @@
       "password": "登录密码",
       "passphrase": "密钥口令",
       "keyPath": "私钥文件",
+      "keyPathPlaceholder": "留空以使用 SSH Agent 或 ~/.ssh 默认密钥",
+      "sshAgentHint": "私钥路径为空，连接时将自动使用 SSH Agent 或 ~/.ssh 默认密钥。",
       "proxyHost": "本机代理地址",
       "mixedPort": "HTTP / Mixed 端口",
       "remotePort": "服务器代理端口"
@@ -67,6 +69,7 @@
       "saveProfile": "保存配置",
       "browse": "浏览",
       "connect": "连接服务器",
+      "saveAndConnect": "保存并连接",
       "enable": "开启代理",
       "disable": "恢复直连",
       "copySync": "复制同步命令",
@@ -93,9 +96,58 @@
       "unavailable": "反向代理服务不可用。{{error}}",
       "loading": "正在加载反向代理",
       "saved": "配置已保存。",
+      "keyAutoSaved": "SSH 私钥路径已自动保存。",
+      "agentEnabled": "已切换为使用 SSH Agent / 默认密钥。",
       "imported": "已导入 {{added}} · 重复 {{duplicates}} · 跳过 {{skipped}}",
       "copied": "已复制同步命令。",
       "saveFirst": "请先保存服务器配置，再调整该服务器的策略。"
+    },
+    "saveState": {
+      "saved": "已保存",
+      "saving": "保存中…",
+      "unsaved": "有未保存更改",
+      "failed": "保存失败"
+    },
+    "source": {
+      "followHost": "跟随 SSH Config：{{alias}}",
+      "manual": "手动配置",
+      "switchToManual": "切换为手动",
+      "followSshConfig": "跟随 SSH Config",
+      "switchedToManual": "已将该服务器切换为手动配置模式。"
+    },
+    "keyAlert": {
+      "badge": "密钥异常",
+      "invalid": "当前配置的 SSH 私钥文件不存在或格式无效。",
+      "chooseNewKey": "重新选择密钥",
+      "syncProfile": "同步该配置",
+      "useAgent": "使用 SSH Agent"
+    },
+    "sshSync": {
+      "button": "同步 SSH Config",
+      "title": "SSH Config 同步与旧配置迁移",
+      "description": "将已保存的服务器配置与 ~/.ssh/config 进行比对并同步更新，同时保留代理端口、国内分流与 IDE 集成设置。",
+      "empty": "暂无已保存的服务器配置。",
+      "refresh": "刷新 SSH Config",
+      "refreshed": "已重新读取 SSH Config 状态。",
+      "syncAll": "一键同步全部 ({{count}})",
+      "syncAllShort": "一键同步",
+      "syncOne": "同步",
+      "linkAndSync": "关联并同步",
+      "overwriteOverrides": "覆盖手动项",
+      "reviewAndSync": "查看并同步",
+      "banner": "检测到 {{count}} 个服务器配置可从 ~/.ssh/config 同步或关联更新。",
+      "summary": "已更新 {{updated}} · 跳过 {{skipped}} · 保留手动覆盖 {{conflicts}} · 失败 {{failed}}",
+      "manualOverride": "手动覆盖",
+      "states": {
+        "inSync": "已同步",
+        "updateAvailable": "有可同步更新",
+        "migrationAvailable": "可关联迁移",
+        "manual": "手动配置",
+        "sourceMissing": "SSH Config 缺失",
+        "hostMissing": "未找到 Host",
+        "parseError": "解析失败",
+        "unsupported": "含不支持指令"
+      }
     },
     "engine": {
       "starting": "正在启动反向代理引擎…",

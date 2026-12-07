@@ -19,6 +19,34 @@
        scripts-workflow/group_platforms.sh regroups, --check verifies
      HTML comments are stripped by the update dialog's sanitizer and hidden on
      GitHub, so they never reach users. -->
+## v1.2.0
+
+<details>
+<summary><strong> 🐞 修复问题 </strong></summary>
+
+- 修复在「反向代理」页面重新选择 SSH 私钥或点击「连接服务器」后未自动持久化保存，导致退出重启后恢复为旧私钥路径的问题
+- 修复重复导入已更新的 `~/.ssh/config` 时仅静默跳过重复项、无法更新已有服务器私钥与端口配置的问题
+- 修复重启 VergeBridge 后未记住上次选中的服务器配置的问题
+
+</details>
+
+<details>
+<summary><strong> ✨ 新增功能 </strong></summary>
+
+- 新增「跟随 SSH Config」与「手动配置」双模式及「同步 SSH Config」管理面板：支持安全解析 `Include`、通配符、`IdentitiesOnly` 与多 `IdentityFile`，展示字段差异、保护手动覆盖项，并支持单条与批量一键同步
+- 新增旧版配置安全迁移引导：升级自 `v1.1.2` 及更早版本的服务器配置自动检测 `~/.ssh/config` 同名 Host 与失效私钥，一键「关联并同步」即可修复并完整保留代理端口、分流与 IDE 设置
+- 新增私钥失效即时告警与快捷修复操作（重新选择密钥、同步该配置、刷新 SSH Config、使用 SSH Agent）以及未保存新建配置的「保存并连接」入口
+
+</details>
+
+<details>
+<summary><strong> 🚀 优化改进 </strong></summary>
+
+- 优化私钥文件选择器默认目录与严格校验（拒绝 `.pub` 公钥、缺失文件或非法格式且不覆盖既有有效密钥），支持留空私钥路径以启用 SSH Agent
+- 优化配置文件写入可靠性：服务端局部更新与原子落盘（临时文件 + `fsync` + 原子替换）避免并发写入损坏
+
+</details>
+
 ## v1.1.2
 
 <details>
