@@ -60,7 +60,9 @@ VergeBridge 的反代引擎 (`spb-engine`) 与独立版 SSH Proxy Bridge 共享�
 ## 5. 使用内置反代功能
 
 1. 启动 VergeBridge 后，在左侧导航栏点击 **反向代理（Reverse Proxy）**。
-2. 点击 **导入配置** 从 `~/.ssh/config` 导入远程服务器，或点击 **新建配置** 手动填写。
+2. 点击 **导入配置** 从 `~/.ssh/config` 导入远程服务器（默认开启 **跟随 SSH Config** 模式，支持 `Include`、通配符与多 `IdentityFile`），或点击 **新建配置** 手动填写。
+   - 重新选择 SSH 私钥后会自动校验并立即持久化保存，重启应用不再丢失；留空私钥路径即可自动使用 SSH Agent 或 `~/.ssh` 默认密钥。
+   - 修改本地 `~/.ssh/config` 后，可点击工具栏 **同步 SSH Config** 查看差异并一键同步，或在连接前自动同步。
 3. 顶部三节点拓扑卡会实时显示：`远程服务器 -> 反向隧道 -> 本机代理` 状态与 1 秒级上传/下载速度。
 4. 在左侧 **设置（Settings） -> 反向代理设置** 中可：
    - 一键同步当前 VergeBridge 的 **Mixed Port** 到反代配置
@@ -74,7 +76,7 @@ VergeBridge 的反代引擎 (`spb-engine`) 与独立版 SSH Proxy Bridge 共享�
 VergeBridge 内置 Tauri v2 签名自动更新器：
 - 更新源：`https://github.com/JQBuilds/VergeBridge/releases/latest/download/latest.json`
 - 在 **设置 -> Verge 设置** 中点击 **检查更新** 即可检测并下载经过签名验证的新版本（支持 `darwin-aarch64` 与 `darwin-x86_64`）。
-- **平滑覆盖升级**：直接下载新版 `.dmg` 拖入 `/Applications` 覆盖安装，或使用应用内自动更新，均会完整保留已有服务器配置、SSH Host Key 记录、Clash/Mihomo 配置、镜像源配置、语言与主题；首次连接远程服务器并开启代理时，新版会自动将旧版位于 `~/.bashrc` 末尾的代理同步块安全迁移至非交互式返回之前，并同步更新 `proxy.sh`、`control.sh` 与 `relay.py`。
+- **平滑覆盖升级**：直接下载新版 `.dmg` 拖入 `/Applications` 覆盖安装，或使用应用内自动更新，均会完整保留已有服务器配置、SSH Host Key 记录、Clash/Mihomo 配置、镜像源配置、语言与主题；从 `v1.1.2` 及更早版本升级后，若原有配置的旧私钥路径已失效，新版会自动检测 `~/.ssh/config` 中的同名 Host 并在顶部提示「查看并同步 / 一键同步」，保留原有 Profile ID、代理端口与 IDE 设置的同时完成关联迁移；首次连接远程服务器并开启代理时，也会自动迁移旧版 `~/.bashrc` 代理同步块并更新远程脚本。
 - 如遇反向代理异常或 Antigravity Hub 后台未继承代理，可在 **反向代理** 页面点击 **诊断** 查看引擎脱敏日志、运行端到端检测或导出脱敏诊断报告。
 
 ---

@@ -13,11 +13,28 @@ from dataclasses import asdict, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from bridge import APP_DIR, ASSET_DIR, Bridge, Profile, ProfileStore, import_ssh_config, unique_imports
+from bridge import (
+    APP_DIR,
+    ASSET_DIR,
+    Bridge,
+    Profile,
+    ProfileStore,
+    classify_imports,
+    import_ssh_config_detailed,
+)
 from diagnostics import run_diagnostics
 from mirrors import RemoteMirrors
+from ssh_config_sync import (
+    SSH_MANAGED_FIELDS,
+    SshConfigCache,
+    apply_ssh_config_to_profile,
+    compute_profile_sync_status,
+    default_ssh_paths,
+    diff_profile_vs_entry,
+    inspect_key_path,
+)
 
-ENGINE_VERSION = "1.1.2"
+ENGINE_VERSION = "1.2.0"
 PROTOCOL_VERSION = 2
 
 
@@ -25,12 +42,12 @@ class Conflict(ValueError):
     pass
 
 
-def profile_from_json(data):
+def profile_from_json(data, *, allow_missing_key: bool = False):
     profile = Profile(**data)
     for key, value in asdict(profile).items():
-        if isinstance(getattr(Profile, key), str) and not isinstance(value, str):
+        if isinstance(getattr(Profile, key, None), str) and not isinstance(value, str):
             raise ValueError(f"{key} must be a string")
-    return profile.validate()
+    return profile.validate(allow_missing_key=allow_missing_key)
 
 
 class Engine:
@@ -42,6 +59,8 @@ class Engine:
         self.finished = threading.Event()
         self.store = ProfileStore(directory)
         self.settings_path = directory / "reverse-proxy-settings.json"
+        self.ssh_config_cache = SshConfigCache()
+        self.default_ssh_config_path = Path.home() / ".ssh" / "config"
         self.logs = deque(maxlen=350)
         self.history = deque(maxlen=30)
         self.host_key_response = None
@@ -69,16 +88,64 @@ class Engine:
             saved = json.loads(self.settings_path.read_text(encoding="utf-8"))
             if not isinstance(saved, dict) or type(saved.get("autoSyncMixedPort", True)) is not bool:
                 raise ValueError("Invalid reverse proxy settings")
+            if "lastSelectedProfileId" in saved and saved["lastSelectedProfileId"] is not None and not isinstance(saved["lastSelectedProfileId"], str):
+                raise ValueError("Invalid lastSelectedProfileId")
+            if "lastKeyDirectory" in saved and saved["lastKeyDirectory"] is not None and not isinstance(saved["lastKeyDirectory"], str):
+                raise ValueError("Invalid lastKeyDirectory")
             self.settings.update(saved)
         except FileNotFoundError:
             pass
         except (OSError, ValueError) as exc:
             self.emit("log", f"Could not load settings: {exc}")
 
+    def _write_settings(self, settings: dict):
+        self.settings_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(settings, ensure_ascii=False, indent=2)
+        temporary = self.settings_path.parent / f".settings.{uuid.uuid4().hex}.tmp"
+        try:
+            with temporary.open("w", encoding="utf-8") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            temporary.replace(self.settings_path)
+        finally:
+            try:
+                if temporary.exists():
+                    temporary.unlink()
+            except OSError:
+                pass
+        self.settings = settings
+
+    def _remember_key_directory(self, key_path: str):
+        info = inspect_key_path(key_path)
+        if info["status"] == "valid" and info["parentDir"]:
+            if self.settings.get("lastKeyDirectory") != info["parentDir"]:
+                try:
+                    self._write_settings(self.settings | {"lastKeyDirectory": info["parentDir"]})
+                except OSError:
+                    pass
+
+    def _profile_sync_statuses(self) -> dict[str, dict]:
+        return {
+            profile.id: compute_profile_sync_status(
+                profile, self.ssh_config_cache, self.default_ssh_config_path
+            )
+            for profile in self.profiles
+        }
+
     def snapshot(self):
         with self.lock:
-            return dict(self.status, profiles=[asdict(profile) for profile in self.profiles],
-                        globalSettings=self.settings, history30s=list(self.history), logs=list(self.logs))
+            ssh_paths = default_ssh_paths()
+            return dict(
+                self.status,
+                profiles=[asdict(profile) for profile in self.profiles],
+                profileSyncStatuses=self._profile_sync_statuses(),
+                defaultSshDir=ssh_paths["defaultSshDir"],
+                defaultSshConfigPath=ssh_paths["defaultSshConfigPath"],
+                globalSettings=self.settings,
+                history30s=list(self.history),
+                logs=list(self.logs),
+            )
 
     def emit(self, event, value):
         # Bridge can call back while holding its lock. Never acquire it from here.
@@ -135,41 +202,332 @@ class Engine:
         self.profiles = profiles
 
     def save_profile(self, data):
-        profile = profile_from_json(data.get("profile", data))
+        raw = dict(data.get("profile", data))
         with self.lock:
+            existing = next((entry for entry in self.profiles if entry.id == raw.get("id")), None)
+            if existing is not None:
+                for meta_field in (
+                    "config_source",
+                    "ssh_config_path",
+                    "ssh_host_alias",
+                    "identity_files",
+                    "identities_only",
+                    "manual_overrides",
+                    "last_synced_at",
+                ):
+                    if meta_field not in raw:
+                        raw[meta_field] = getattr(existing, meta_field)
+            profile = profile_from_json(raw)
             updated = [entry for entry in self.profiles if entry.id != profile.id]
             index = next((i for i, entry in enumerate(self.profiles) if entry.id == profile.id), len(updated))
             updated.insert(index, profile)
             self.save_profiles(updated)
+            if profile.auth == "SSH 密钥 / Agent" and profile.key_path:
+                self._remember_key_directory(profile.key_path)
             return {"profile": asdict(profile), "profiles": [asdict(entry) for entry in self.profiles]}
+
+    def patch_profile(self, data):
+        profile_id = data.get("id") or data.get("profileId")
+        if not isinstance(profile_id, str) or not profile_id.strip():
+            raise ValueError("Profile id is required")
+        patch = data.get("patch")
+        if not isinstance(patch, dict) or not patch:
+            raise ValueError("patch must be a non-empty object")
+        allowed_patch_fields = {
+            "key_path",
+            "auth",
+            "config_source",
+            "ssh_config_path",
+            "ssh_host_alias",
+            "manual_overrides",
+            "host",
+            "port",
+            "username",
+            "identity_files",
+            "identities_only",
+        }
+        unknown = [k for k in patch if k not in allowed_patch_fields]
+        if unknown:
+            raise ValueError(f"Unsupported patch fields: {', '.join(sorted(unknown))}")
+
+        mark_override = bool(data.get("markManualOverride", False))
+        clear_overrides = bool(data.get("clearOverrides", False))
+
+        with self.lock:
+            index = next((i for i, entry in enumerate(self.profiles) if entry.id == profile_id), None)
+            if index is None:
+                raise ValueError("Profile not found")
+            existing = self.profiles[index]
+            merged = asdict(existing)
+            merged.update(patch)
+
+            # Validate key_path strictly whenever key_path is explicitly patched.
+            key_patched = "key_path" in patch
+            effective_auth = merged.get("auth", existing.auth)
+            if key_patched:
+                if not isinstance(merged["key_path"], str):
+                    raise ValueError("key_path must be a string")
+                if effective_auth == "SSH 密钥 / Agent" and merged["key_path"].strip():
+                    info = inspect_key_path(merged["key_path"])
+                    if info["status"] != "valid":
+                        raise ValueError(info["reason"] or "找不到选中的 SSH 私钥文件")
+
+            overrides = set(merged.get("manual_overrides") or [])
+            if clear_overrides:
+                overrides.clear()
+            elif mark_override and merged.get("config_source") == "ssh_config":
+                for field_name in patch:
+                    if field_name in SSH_MANAGED_FIELDS:
+                        overrides.add(field_name)
+            merged["manual_overrides"] = sorted(overrides)
+
+            # Only require the key file to exist on disk if key_path is being patched.
+            # This lets users switch config_source or edit other metadata on a profile
+            # whose legacy key_path is currently missing.
+            candidate = profile_from_json(merged, allow_missing_key=not key_patched)
+
+            updated = list(self.profiles)
+            updated[index] = candidate
+            self.save_profiles(updated)
+            if key_patched and candidate.auth == "SSH 密钥 / Agent" and candidate.key_path:
+                self._remember_key_directory(candidate.key_path)
+            return {
+                "profile": asdict(candidate),
+                "profiles": [asdict(entry) for entry in self.profiles],
+                "profileSyncStatuses": self._profile_sync_statuses(),
+                "savedAt": int(time.time() * 1000),
+            }
+
+    def validate_key(self, data):
+        path = data.get("path", "")
+        if not isinstance(path, str):
+            raise ValueError("path must be a string")
+        return inspect_key_path(path)
+
+    def refresh_ssh_config(self, data):
+        raw_path = data.get("path")
+        if raw_path is not None and not isinstance(raw_path, str):
+            raise ValueError("path must be a string")
+        with self.lock:
+            self.ssh_config_cache.invalidate(Path(raw_path) if raw_path else None)
+            statuses = self._profile_sync_statuses()
+            warnings: list[str] = []
+            for st in statuses.values():
+                for w in st.get("warnings") or []:
+                    if w not in warnings:
+                        warnings.append(w)
+            return {"profileSyncStatuses": statuses, "warnings": warnings}
+
+    def sync_ssh_config(self, data):
+        profile_id = data.get("profileId")
+        profile_ids = data.get("profileIds")
+        all_linked = bool(data.get("allLinked", False))
+        include_legacy = bool(data.get("includeLegacy", False))
+        link_legacy = bool(data.get("linkLegacy", False))
+        clear_overrides = bool(data.get("clearOverrides", False))
+        respect_overrides = bool(data.get("respectOverrides", True))
+        explicit_alias = data.get("alias")
+        explicit_cfg_path = data.get("sshConfigPath")
+
+        if explicit_alias is not None and not isinstance(explicit_alias, str):
+            raise ValueError("alias must be a string")
+        if explicit_cfg_path is not None and not isinstance(explicit_cfg_path, str):
+            raise ValueError("sshConfigPath must be a string")
+
+        with self.lock:
+            self.ssh_config_cache.invalidate()
+            targets: list[Profile] = []
+            if isinstance(profile_id, str) and profile_id:
+                found = next((p for p in self.profiles if p.id == profile_id), None)
+                if found is None:
+                    raise ValueError("Profile not found")
+                targets = [found]
+            elif isinstance(profile_ids, list):
+                id_set = set(profile_ids)
+                targets = [p for p in self.profiles if p.id in id_set]
+            elif all_linked:
+                targets = [
+                    p
+                    for p in self.profiles
+                    if (p.config_source == "ssh_config" and p.ssh_host_alias)
+                    or (include_legacy and p.config_source == "manual")
+                ]
+            else:
+                raise ValueError("profileId, profileIds, or allLinked is required")
+
+            updated_records: list[dict] = []
+            skipped_records: list[dict] = []
+            conflict_records: list[dict] = []
+            failed_records: list[dict] = []
+
+            new_profiles = list(self.profiles)
+            changed_any = False
+
+            for profile in targets:
+                idx = next((i for i, p in enumerate(new_profiles) if p.id == profile.id), None)
+                if idx is None:
+                    continue
+                is_legacy_target = profile.config_source != "ssh_config"
+                if is_legacy_target and not (link_legacy or include_legacy):
+                    skipped_records.append({
+                        "profileId": profile.id,
+                        "name": profile.name,
+                        "reason": "manual_profile",
+                    })
+                    continue
+
+                cfg_path = (
+                    Path(explicit_cfg_path).expanduser()
+                    if explicit_cfg_path
+                    else (
+                        Path(profile.ssh_config_path).expanduser()
+                        if profile.ssh_config_path
+                        else self.default_ssh_config_path
+                    )
+                )
+                alias = (
+                    explicit_alias.strip()
+                    if explicit_alias and len(targets) == 1
+                    else (profile.ssh_host_alias or profile.name)
+                )
+                parsed = self.ssh_config_cache.get(cfg_path)
+                if parsed.error:
+                    failed_records.append({
+                        "profileId": profile.id,
+                        "name": profile.name,
+                        "alias": alias,
+                        "reason": parsed.error,
+                    })
+                    continue
+                if alias in parsed.skipped:
+                    failed_records.append({
+                        "profileId": profile.id,
+                        "name": profile.name,
+                        "alias": alias,
+                        "reason": parsed.skipped[alias],
+                    })
+                    continue
+                entry = parsed.hosts.get(alias)
+                if entry is None:
+                    if is_legacy_target and include_legacy and not profile_id:
+                        skipped_records.append({
+                            "profileId": profile.id,
+                            "name": profile.name,
+                            "reason": "no_matching_host",
+                        })
+                    else:
+                        failed_records.append({
+                            "profileId": profile.id,
+                            "name": profile.name,
+                            "alias": alias,
+                            "reason": f"Host alias '{alias}' not found in {cfg_path}",
+                        })
+                    continue
+
+                changes = diff_profile_vs_entry(profile, entry)
+                overridden_changes = (
+                    [c for c in changes if c["overridden"]]
+                    if (respect_overrides and not clear_overrides)
+                    else []
+                )
+                applied_changes = (
+                    [c for c in changes if not c["overridden"]]
+                    if (respect_overrides and not clear_overrides)
+                    else changes
+                )
+                if overridden_changes:
+                    conflict_records.append({
+                        "profileId": profile.id,
+                        "name": profile.name,
+                        "alias": alias,
+                        "changes": overridden_changes,
+                    })
+
+                should_link = link_legacy or (include_legacy and is_legacy_target)
+                if not applied_changes and not (should_link and profile.config_source != "ssh_config"):
+                    skipped_records.append({
+                        "profileId": profile.id,
+                        "name": profile.name,
+                        "alias": alias,
+                        "reason": "already_in_sync",
+                    })
+                    continue
+
+                synced = apply_ssh_config_to_profile(
+                    profile,
+                    entry,
+                    ssh_config_path=parsed.path,
+                    respect_overrides=respect_overrides,
+                    clear_overrides=clear_overrides,
+                    link_source=should_link,
+                ).validate(allow_missing_key=True)
+                new_profiles[idx] = synced
+                changed_any = True
+                updated_records.append({
+                    "profileId": synced.id,
+                    "name": synced.name,
+                    "alias": alias,
+                    "changes": applied_changes,
+                })
+                if synced.auth == "SSH 密钥 / Agent" and synced.key_path:
+                    self._remember_key_directory(synced.key_path)
+
+            if changed_any:
+                self.save_profiles(new_profiles)
+                names = ", ".join(item["name"] for item in updated_records)
+                self.emit("log", f"已从 SSH Config 同步 {len(updated_records)} 个服务器配置：{names}")
+
+            return {
+                "updated": updated_records,
+                "skipped": skipped_records,
+                "conflicts": conflict_records,
+                "failed": failed_records,
+                "profiles": [asdict(entry) for entry in self.profiles],
+                "profileSyncStatuses": self._profile_sync_statuses(),
+            }
 
     def delete_profile(self, data):
         with self.lock:
             if self.status["state"] != "disconnected" or self.status["activity"]:
                 raise Conflict("Disconnect before deleting a profile")
-            self.save_profiles([profile for profile in self.profiles if profile.id != data["id"]])
+            remaining = [profile for profile in self.profiles if profile.id != data["id"]]
+            self.save_profiles(remaining)
+            if self.settings.get("lastSelectedProfileId") == data["id"]:
+                next_id = remaining[0].id if remaining else None
+                try:
+                    self._write_settings(self.settings | {"lastSelectedProfileId": next_id})
+                except OSError:
+                    pass
             return {"profiles": [asdict(profile) for profile in self.profiles]}
 
     def import_profiles(self, data):
-        incoming, skipped = import_ssh_config(Path(data["path"]).expanduser())
+        cfg_path = Path(data["path"]).expanduser()
+        incoming, skipped, warnings, host_entries = import_ssh_config_detailed(cfg_path)
         with self.lock:
-            added, duplicates = unique_imports(self.profiles, incoming)
+            self.ssh_config_cache.invalidate(cfg_path)
+            added, duplicates, updatable = classify_imports(self.profiles, incoming, host_entries)
             if added:
                 self.save_profiles(self.profiles + added)
-            return dict(added=[asdict(profile) for profile in added],
-                        duplicates=[asdict(profile) for profile in duplicates], skipped=skipped,
-                        profiles=[asdict(profile) for profile in self.profiles])
+            return dict(
+                added=[asdict(profile) for profile in added],
+                duplicates=[asdict(profile) for profile in duplicates],
+                updatable=updatable,
+                skipped=skipped,
+                warnings=warnings,
+                profiles=[asdict(profile) for profile in self.profiles],
+                profileSyncStatuses=self._profile_sync_statuses(),
+            )
 
     def update_settings(self, data):
-        if type(data.get("autoSyncMixedPort", True)) is not bool:
+        if "autoSyncMixedPort" in data and type(data["autoSyncMixedPort"]) is not bool:
             raise ValueError("autoSyncMixedPort must be a boolean")
+        if "lastSelectedProfileId" in data and data["lastSelectedProfileId"] is not None and not isinstance(data["lastSelectedProfileId"], str):
+            raise ValueError("lastSelectedProfileId must be a string or null")
+        if "lastKeyDirectory" in data and data["lastKeyDirectory"] is not None and not isinstance(data["lastKeyDirectory"], str):
+            raise ValueError("lastKeyDirectory must be a string or null")
         with self.lock:
             settings = self.settings | data
-            self.settings_path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = self.settings_path.with_suffix(".tmp")
-            temporary.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
-            temporary.replace(self.settings_path)
-            self.settings = settings
+            self._write_settings(settings)
             return {"globalSettings": settings}
 
     def confirm_host_key(self, hostname, algorithm, fingerprint):
@@ -242,14 +600,130 @@ class Engine:
         secret = data.get("secret", "")
         if not isinstance(secret, str):
             raise ValueError("secret must be a string")
+        persist_key = bool(data.get("persistKey", True))
         with self.lock:
+            stored_index = None
+            stored = None
             if "profile" in data:
-                profile = profile_from_json(data["profile"])
+                raw_profile = dict(data["profile"])
+                if raw_profile.get("id"):
+                    stored_index = next(
+                        (i for i, p in enumerate(self.profiles) if p.id == raw_profile["id"]),
+                        None,
+                    )
+                    if stored_index is not None:
+                        stored = self.profiles[stored_index]
+                        for meta_field in (
+                            "config_source",
+                            "ssh_config_path",
+                            "ssh_host_alias",
+                            "identity_files",
+                            "identities_only",
+                            "manual_overrides",
+                            "last_synced_at",
+                        ):
+                            if meta_field not in raw_profile:
+                                raw_profile[meta_field] = getattr(stored, meta_field)
+                profile = profile_from_json(raw_profile)
             else:
-                stored = next((profile for profile in self.profiles if profile.id == data["profileId"]), None)
-                if stored is None:
+                stored_index = next(
+                    (i for i, p in enumerate(self.profiles) if p.id == data["profileId"]),
+                    None,
+                )
+                if stored_index is None:
                     raise ValueError("Profile not found")
-                profile = replace(stored).validate()
+                stored = self.profiles[stored_index]
+                profile = replace(stored)
+
+            # 1. Persist updated key_path/auth on Connect for saved profiles so restarting
+            #    VergeBridge never reverts to a stale key path.
+            if stored is not None and stored_index is not None and persist_key:
+                key_changed = profile.key_path != stored.key_path
+                auth_changed = profile.auth != stored.auth
+                if key_changed or auth_changed:
+                    overrides = set(stored.manual_overrides or [])
+                    if key_changed and stored.config_source == "ssh_config":
+                        overrides.add("key_path")
+                    persisted_stored = replace(
+                        stored,
+                        key_path=profile.key_path,
+                        auth=profile.auth,
+                        manual_overrides=sorted(overrides),
+                    )
+                    updated_list = list(self.profiles)
+                    updated_list[stored_index] = persisted_stored
+                    self.save_profiles(updated_list)
+                    stored = persisted_stored
+                    profile = replace(profile, manual_overrides=persisted_stored.manual_overrides)
+                    if profile.auth == "SSH 密钥 / Agent" and profile.key_path:
+                        self._remember_key_directory(profile.key_path)
+
+            # 2. Pre-connect auto-sync for profiles linked to SSH Config.
+            if profile.config_source == "ssh_config" and profile.ssh_host_alias:
+                cfg_path = (
+                    Path(profile.ssh_config_path).expanduser()
+                    if profile.ssh_config_path
+                    else self.default_ssh_config_path
+                )
+                parsed = self.ssh_config_cache.get(cfg_path)
+                if parsed.error:
+                    self.emit(
+                        "log",
+                        f"SSH Config 预连接检查跳过（{parsed.error}），继续使用最近一次有效配置。",
+                    )
+                elif profile.ssh_host_alias in parsed.skipped:
+                    self.emit(
+                        "log",
+                        f"SSH Config 中 {profile.ssh_host_alias} 使用了不受支持的指令（{parsed.skipped[profile.ssh_host_alias]}），继续使用已保存配置。",
+                    )
+                else:
+                    entry = parsed.hosts.get(profile.ssh_host_alias)
+                    if entry is None:
+                        self.emit(
+                            "log",
+                            f"SSH Config 中未找到 Host '{profile.ssh_host_alias}'，继续使用最近一次有效配置。",
+                        )
+                    else:
+                        changes = diff_profile_vs_entry(profile, entry)
+                        non_overridden = [c for c in changes if not c["overridden"]]
+                        if non_overridden:
+                            synced = apply_ssh_config_to_profile(
+                                profile,
+                                entry,
+                                ssh_config_path=parsed.path,
+                                respect_overrides=True,
+                            )
+                            # Keep existing valid key if the new SSH Config key is missing on disk.
+                            if (
+                                synced.auth == "SSH 密钥 / Agent"
+                                and synced.key_path
+                                and inspect_key_path(synced.key_path)["status"] != "valid"
+                                and inspect_key_path(profile.key_path)["status"] == "valid"
+                            ):
+                                self.emit(
+                                    "log",
+                                    f"SSH Config 中 {profile.ssh_host_alias} 的新私钥路径无效，已保留当前有效密钥。",
+                                )
+                            else:
+                                profile = synced
+                                if stored_index is not None:
+                                    updated_list = list(self.profiles)
+                                    updated_list[stored_index] = apply_ssh_config_to_profile(
+                                        self.profiles[stored_index],
+                                        entry,
+                                        ssh_config_path=parsed.path,
+                                        respect_overrides=True,
+                                    )
+                                    self.save_profiles(updated_list)
+                                if profile.auth == "SSH 密钥 / Agent" and profile.key_path:
+                                    self._remember_key_directory(profile.key_path)
+                                fields_changed = ", ".join(c["field"] for c in non_overridden)
+                                self.emit(
+                                    "log",
+                                    f"连接前已自动从 SSH Config 同步 {profile.ssh_host_alias}（{fields_changed}）。",
+                                )
+
+            profile = profile.validate()
             return self.action("connect", lambda: self.bridge.connect(profile, secret), profile=profile)
 
     def probe_local(self, data):
@@ -367,8 +841,12 @@ class Server(ThreadingHTTPServer):
         self._serving = threading.Event()
         self.actions = {
             "/profiles/save": engine.save_profile,
+            "/profiles/patch": engine.patch_profile,
+            "/profiles/validate-key": engine.validate_key,
             "/profiles/delete": engine.delete_profile,
             "/profiles/import": engine.import_profiles,
+            "/ssh-config/refresh": engine.refresh_ssh_config,
+            "/ssh-config/sync": engine.sync_ssh_config,
             "/settings": engine.update_settings,
             "/connect": engine.connect,
             "/probe-local": engine.probe_local,

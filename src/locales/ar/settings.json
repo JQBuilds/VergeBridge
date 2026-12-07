@@ -47,6 +47,8 @@
       "password": "Login password",
       "passphrase": "Key passphrase",
       "keyPath": "Private key file",
+      "keyPathPlaceholder": "Leave empty to use SSH Agent / default keys",
+      "sshAgentHint": "Private key path is empty — SSH Agent or default keys in ~/.ssh will be used.",
       "proxyHost": "Local proxy address",
       "mixedPort": "HTTP / Mixed port",
       "remotePort": "Server proxy port"
@@ -67,6 +69,7 @@
       "saveProfile": "Save profile",
       "browse": "Browse",
       "connect": "Connect to server",
+      "saveAndConnect": "Save & connect",
       "enable": "Enable proxy",
       "disable": "Restore direct access",
       "copySync": "Copy sync command",
@@ -93,9 +96,58 @@
       "unavailable": "Reverse Proxy is unavailable. {{error}}",
       "loading": "Loading Reverse Proxy",
       "saved": "Profile saved.",
+      "keyAutoSaved": "Private key path saved automatically.",
+      "agentEnabled": "Switched to SSH Agent / default keys.",
       "imported": "Imported {{added}} · duplicates {{duplicates}} · skipped {{skipped}}",
       "copied": "Sync command copied.",
       "saveFirst": "Save a server profile before adjusting its policies."
+    },
+    "saveState": {
+      "saved": "Saved",
+      "saving": "Saving…",
+      "unsaved": "Unsaved changes",
+      "failed": "Save failed"
+    },
+    "source": {
+      "followHost": "SSH Config: {{alias}}",
+      "manual": "Manual",
+      "switchToManual": "Switch to Manual",
+      "followSshConfig": "Follow SSH Config",
+      "switchedToManual": "Switched profile to manual configuration."
+    },
+    "keyAlert": {
+      "badge": "Key issue",
+      "invalid": "The configured SSH private key is missing or invalid.",
+      "chooseNewKey": "Choose New Key",
+      "syncProfile": "Sync Profile",
+      "useAgent": "Use SSH Agent"
+    },
+    "sshSync": {
+      "button": "Sync SSH Config",
+      "title": "SSH Config Sync & Migration",
+      "description": "Compare saved server profiles with ~/.ssh/config and apply updates while keeping your proxy, routing, and IDE settings.",
+      "empty": "No saved server profiles yet.",
+      "refresh": "Refresh SSH Config",
+      "refreshed": "SSH Config status refreshed.",
+      "syncAll": "Sync All ({{count}})",
+      "syncAllShort": "Sync All",
+      "syncOne": "Sync",
+      "linkAndSync": "Link & Sync",
+      "overwriteOverrides": "Overwrite Overrides",
+      "reviewAndSync": "Review & Sync",
+      "banner": "{{count}} server profile(s) have SSH Config updates or link suggestions available.",
+      "summary": "Synced {{updated}} · skipped {{skipped}} · overrides kept {{conflicts}} · failed {{failed}}",
+      "manualOverride": "Manual override",
+      "states": {
+        "inSync": "In sync",
+        "updateAvailable": "Update available",
+        "migrationAvailable": "Link & update available",
+        "manual": "Manual",
+        "sourceMissing": "SSH Config missing",
+        "hostMissing": "Host missing",
+        "parseError": "Parse error",
+        "unsupported": "Unsupported directive"
+      }
     },
     "engine": {
       "starting": "Starting Reverse Proxy Engine…",

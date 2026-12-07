@@ -1263,6 +1263,7 @@ export interface TranslationResources {
           disconnect: string
           enable: string
           save: string
+          saveAndConnect: string
           saveProfile: string
         }
         connection: {
@@ -1319,8 +1320,10 @@ export interface TranslationResources {
           unknown: string
         }
         feedback: {
+          agentEnabled: string
           copied: string
           imported: string
+          keyAutoSaved: string
           loading: string
           saved: string
           saveFirst: string
@@ -1331,6 +1334,7 @@ export interface TranslationResources {
           host: string
           keyAuth: string
           keyPath: string
+          keyPathPlaceholder: string
           mixedPort: string
           name: string
           passphrase: string
@@ -1338,6 +1342,7 @@ export interface TranslationResources {
           passwordAuth: string
           proxyHost: string
           remotePort: string
+          sshAgentHint: string
           sshPort: string
           username: string
         }
@@ -1382,6 +1387,13 @@ export interface TranslationResources {
           stopBackend: string
           subtitle: string
           title: string
+        }
+        keyAlert: {
+          badge: string
+          chooseNewKey: string
+          invalid: string
+          syncProfile: string
+          useAgent: string
         }
         localState: {
           reachable: string
@@ -1463,6 +1475,46 @@ export interface TranslationResources {
           smartRouting: string
           stableRelay: string
           syncNow: string
+          title: string
+        }
+        saveState: {
+          failed: string
+          saved: string
+          saving: string
+          unsaved: string
+        }
+        source: {
+          followHost: string
+          followSshConfig: string
+          manual: string
+          switchedToManual: string
+          switchToManual: string
+        }
+        sshSync: {
+          banner: string
+          button: string
+          description: string
+          empty: string
+          linkAndSync: string
+          manualOverride: string
+          overwriteOverrides: string
+          refresh: string
+          refreshed: string
+          reviewAndSync: string
+          states: {
+            hostMissing: string
+            inSync: string
+            manual: string
+            migrationAvailable: string
+            parseError: string
+            sourceMissing: string
+            unsupported: string
+            updateAvailable: string
+          }
+          summary: string
+          syncAll: string
+          syncAllShort: string
+          syncOne: string
           title: string
         }
         state: {

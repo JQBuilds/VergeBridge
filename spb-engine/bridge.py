@@ -12,7 +12,7 @@ import sys
 import threading
 import time
 import uuid
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Callable
 
@@ -26,6 +26,12 @@ from ide_integration import (
 )
 from routing import DEFAULT_DIRECT_DOMAINS, normalize_domains
 from shell_rc import END, START, inspect_bashrc, plan_bashrc_removal, plan_bashrc_update
+from ssh_config_sync import (
+    SSH_MANAGED_FIELDS,
+    diff_profile_vs_entry,
+    inspect_key_path,
+    parse_ssh_config,
+)
 from vscode_proxy import RemoteVSCodeProxy
 
 def _default_app_dir() -> Path:
@@ -74,12 +80,19 @@ class Profile:
     smart_routing: bool = True
     stable_relay: bool = True
     direct_domains: str = DEFAULT_DIRECT_DOMAINS
+    config_source: str = "manual"
+    ssh_config_path: str = ""
+    ssh_host_alias: str = ""
+    identity_files: list[str] = field(default_factory=list)
+    identities_only: bool = False
+    manual_overrides: list[str] = field(default_factory=list)
+    last_synced_at: int | None = None
 
     @property
     def routing_domains(self):
         return normalize_domains(self.direct_domains) if self.smart_routing else ""
 
-    def validate(self):
+    def validate(self, *, allow_missing_key: bool = False):
         for name in ("name", "host", "username", "proxy_host"):
             value = getattr(self, name).strip()
             if not value or any(ord(c) < 32 for c in value):
@@ -101,9 +114,34 @@ class Profile:
             raise ValueError("国内镜像直连选项必须是开关值")
         if type(self.stable_relay) is not bool:
             raise ValueError("固定代理入口选项必须是开关值")
+        if self.config_source not in ("manual", "ssh_config"):
+            raise ValueError("配置来源必须是 manual 或 ssh_config")
+        if not isinstance(self.ssh_config_path, str):
+            raise ValueError("SSH Config 路径必须是字符串")
+        if not isinstance(self.ssh_host_alias, str):
+            raise ValueError("SSH Host 别名必须是字符串")
+        self.ssh_config_path = self.ssh_config_path.strip()
+        self.ssh_host_alias = self.ssh_host_alias.strip()
+        if self.identity_files is None:
+            self.identity_files = []
+        if not isinstance(self.identity_files, list) or not all(isinstance(item, str) for item in self.identity_files):
+            raise ValueError("identity_files 必须是字符串列表")
+        self.identity_files = [item.strip() for item in self.identity_files if item.strip()]
+        if type(self.identities_only) is not bool:
+            raise ValueError("identities_only 必须是开关值")
+        if self.manual_overrides is None:
+            self.manual_overrides = []
+        if not isinstance(self.manual_overrides, list) or not all(isinstance(item, str) for item in self.manual_overrides):
+            raise ValueError("manual_overrides 必须是字符串列表")
+        self.manual_overrides = sorted({item for item in self.manual_overrides if item in SSH_MANAGED_FIELDS})
+        if self.last_synced_at is not None and (type(self.last_synced_at) is not int or self.last_synced_at < 0):
+            raise ValueError("last_synced_at 必须是有效时间戳")
+        self.key_path = self.key_path.strip()
         self.direct_domains = normalize_domains(self.direct_domains)
-        if self.auth != "密码登录" and self.key_path and not Path(self.key_path).expanduser().is_file():
-            raise ValueError("找不到选中的 SSH 私钥文件")
+        if self.auth != "密码登录" and self.key_path and not allow_missing_key:
+            key_info = inspect_key_path(self.key_path)
+            if key_info["status"] != "valid":
+                raise ValueError(key_info["reason"] or "找不到选中的 SSH 私钥文件")
         if not self.id:
             self.id = uuid.uuid4().hex
         return self
@@ -121,13 +159,37 @@ class ProfileStore:
         if not isinstance(raw, list):
             raise ValueError("配置文件格式错误")
         allowed = {f.name for f in fields(Profile)}
-        return [Profile(**{k: v for k, v in item.items() if k in allowed}) for item in raw]
+        profiles: list[Profile] = []
+        for item in raw:
+            if not isinstance(item, dict):
+                raise ValueError("配置文件条目格式错误")
+            filtered = {k: v for k, v in item.items() if k in allowed}
+            # Defensive defaults for legacy profiles or null fields.
+            if filtered.get("config_source") not in ("manual", "ssh_config"):
+                filtered["config_source"] = "manual"
+            if filtered.get("identity_files") is None:
+                filtered["identity_files"] = []
+            if filtered.get("manual_overrides") is None:
+                filtered["manual_overrides"] = []
+            profiles.append(Profile(**filtered))
+        return profiles
 
     def save(self, profiles: list[Profile]):
         self.directory.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(json.dumps([asdict(p) for p in profiles], ensure_ascii=False, indent=2), encoding="utf-8")
-        temporary.replace(self.path)
+        payload = json.dumps([asdict(p) for p in profiles], ensure_ascii=False, indent=2)
+        temporary = self.directory / f".profiles.{uuid.uuid4().hex}.tmp"
+        try:
+            with temporary.open("w", encoding="utf-8") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            temporary.replace(self.path)
+        finally:
+            try:
+                if temporary.exists():
+                    temporary.unlink()
+            except OSError:
+                pass
 
 
 def unique_imports(existing: list[Profile], incoming: list[Profile]) -> tuple[list[Profile], list[Profile]]:
@@ -147,25 +209,86 @@ def unique_imports(existing: list[Profile], incoming: list[Profile]) -> tuple[li
     return added, duplicates
 
 
+def import_ssh_config_detailed(path: Path) -> tuple[list[Profile], list[str], list[str], dict]:
+    """Parse SSH Config with Include/wildcard/multi-IdentityFile support and source metadata."""
+    parsed = parse_ssh_config(path)
+    if parsed.error:
+        raise ValueError(parsed.error)
+    now_ms = int(time.time() * 1000)
+    result: list[Profile] = []
+    for alias, entry in parsed.hosts.items():
+        result.append(
+            Profile(
+                id=uuid.uuid4().hex,
+                name=alias,
+                host=entry.host,
+                port=entry.port,
+                username=entry.username,
+                auth="SSH 密钥 / Agent",
+                key_path=entry.effective_key_path,
+                config_source="ssh_config",
+                ssh_config_path=parsed.path,
+                ssh_host_alias=alias,
+                identity_files=list(entry.identity_files),
+                identities_only=entry.identities_only,
+                manual_overrides=[],
+                last_synced_at=now_ms,
+            )
+        )
+    skipped = sorted(parsed.skipped.keys())
+    return result, skipped, list(parsed.warnings), parsed.hosts
+
+
+def classify_imports(
+    existing: list[Profile],
+    incoming: list[Profile],
+    host_entries: dict,
+) -> tuple[list[Profile], list[Profile], list[dict]]:
+    """Classify imported SSH Config profiles into added, duplicates, and updatable existing profiles."""
+    def endpoint(profile):
+        return (profile.host.strip().casefold(), int(profile.port), profile.username.strip())
+
+    by_alias = {
+        p.ssh_host_alias: p for p in existing if p.config_source == "ssh_config" and p.ssh_host_alias
+    }
+    by_name = {p.name: p for p in existing}
+    seen_endpoints = {endpoint(p) for p in existing}
+
+    added: list[Profile] = []
+    duplicates: list[Profile] = []
+    updatable: list[dict] = []
+
+    for profile in incoming:
+        alias = profile.ssh_host_alias or profile.name
+        matched = by_alias.get(alias) or by_name.get(alias)
+        if matched is not None:
+            duplicates.append(profile)
+            entry = host_entries.get(alias)
+            if entry is not None:
+                changes = diff_profile_vs_entry(matched, entry)
+                if changes or matched.config_source != "ssh_config":
+                    updatable.append({
+                        "profileId": matched.id,
+                        "name": matched.name,
+                        "alias": alias,
+                        "configSource": matched.config_source,
+                        "sshConfigPath": profile.ssh_config_path,
+                        "changes": changes,
+                    })
+            continue
+
+        key = endpoint(profile)
+        if key in seen_endpoints:
+            duplicates.append(profile)
+        else:
+            seen_endpoints.add(key)
+            added.append(profile)
+
+    return added, duplicates, updatable
+
+
 def import_ssh_config(path: Path) -> tuple[list[Profile], list[str]]:
-    parser = paramiko.SSHConfig()
-    with path.open(encoding="utf-8-sig") as stream:
-        parser.parse(stream)
-    result, skipped = [], []
-    for alias in sorted(parser.get_hostnames()):
-        if any(c in alias for c in "*?!"):
-            continue
-        config = parser.lookup(alias)
-        # Do not silently ignore a jump host or execute arbitrary ProxyCommand.
-        if config.get("proxycommand") or config.get("proxyjump"):
-            skipped.append(alias)
-            continue
-        identity = config.get("identityfile", [""])[0]
-        result.append(Profile(id=uuid.uuid4().hex, name=alias,
-                              host=config.get("hostname", alias),
-                              port=int(config.get("port", 22)),
-                              username=config.get("user", ""),
-                              auth="SSH 密钥 / Agent", key_path=identity))
+    result, skipped, _, _ = import_ssh_config_detailed(path)
     return result, skipped
 
 
@@ -294,13 +417,26 @@ class Bridge:
         client.set_missing_host_key_policy(paramiko.RejectPolicy() if self.reconnecting
                                            else ConfirmHostKey(self.confirm_host))
         is_key = profile.auth == "SSH 密钥 / Agent"
+        key_candidates: list[str] = []
+        if is_key:
+            seen_keys: set[str] = set()
+            for raw_key in [profile.key_path, *(profile.identity_files or [])]:
+                if not raw_key:
+                    continue
+                info = inspect_key_path(raw_key)
+                if info["status"] == "valid" and info["expandedPath"] not in seen_keys:
+                    seen_keys.add(info["expandedPath"])
+                    key_candidates.append(info["expandedPath"])
+        identities_only = bool(is_key and profile.identities_only and key_candidates)
+        allow_agent = is_key and not identities_only
+        look_for_keys = is_key and not identities_only
         self.emit("log", f"正在连接 {profile.username}@{profile.host}:{profile.port}…")
         try:
             client.connect(hostname=profile.host, port=profile.port, username=profile.username,
                            password=secret if not is_key else None,
                            passphrase=secret or None if is_key else None,
-                           key_filename=str(Path(profile.key_path).expanduser()) if is_key and profile.key_path else None,
-                           allow_agent=is_key, look_for_keys=is_key,
+                           key_filename=key_candidates if key_candidates else None,
+                           allow_agent=allow_agent, look_for_keys=look_for_keys,
                            timeout=12, banner_timeout=12, auth_timeout=20,
                            channel_timeout=15, transport_factory=tuned_transport)
             if self.stop.is_set():

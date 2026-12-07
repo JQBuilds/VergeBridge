@@ -28,10 +28,102 @@ export interface ReverseProxyProfile {
   smart_routing: boolean
   stable_relay: boolean
   direct_domains: string
+  config_source?: 'manual' | 'ssh_config'
+  ssh_config_path?: string
+  ssh_host_alias?: string
+  identity_files?: string[]
+  identities_only?: boolean
+  manual_overrides?: string[]
+  last_synced_at?: number | null
 }
 
 export interface ReverseProxySettings {
   autoSyncMixedPort: boolean
+  lastSelectedProfileId?: string | null
+  lastKeyDirectory?: string | null
+}
+
+export interface KeyValidationResult {
+  status:
+    | 'empty'
+    | 'valid'
+    | 'missing'
+    | 'not_a_file'
+    | 'unreadable'
+    | 'public_key'
+    | 'invalid_format'
+  expandedPath: string
+  parentDir: string
+  reason: string
+}
+
+interface ProfileSyncChange {
+  field: string
+  oldValue: unknown
+  newValue: unknown
+  overridden: boolean
+}
+
+export interface ProfileSyncStatus {
+  profileId: string
+  configSource: 'manual' | 'ssh_config'
+  sshConfigPath: string | null
+  sshHostAlias: string | null
+  syncState:
+    | 'in_sync'
+    | 'update_available'
+    | 'migration_available'
+    | 'manual'
+    | 'source_missing'
+    | 'host_missing'
+    | 'parse_error'
+    | 'unsupported'
+  keyStatus: KeyValidationResult
+  changes: ProfileSyncChange[]
+  manualOverrides: string[]
+  warnings: string[]
+  error: string | null
+  suggestedAlias: string | null
+  suggestedConfigPath: string | null
+  lastSyncedAt: number | null
+}
+
+interface ImportUpdatableItem {
+  profileId: string
+  name: string
+  alias: string
+  configSource: 'manual' | 'ssh_config'
+  sshConfigPath: string
+  changes: ProfileSyncChange[]
+}
+
+export interface SshConfigSyncResult {
+  updated: {
+    profileId: string
+    name: string
+    alias: string
+    changes: ProfileSyncChange[]
+  }[]
+  skipped: {
+    profileId: string
+    name: string
+    alias?: string
+    reason: string
+  }[]
+  conflicts: {
+    profileId: string
+    name: string
+    alias: string
+    changes: ProfileSyncChange[]
+  }[]
+  failed: {
+    profileId: string
+    name: string
+    alias?: string
+    reason: string
+  }[]
+  profiles: ReverseProxyProfile[]
+  profileSyncStatuses: Record<string, ProfileSyncStatus>
 }
 
 export interface PendingHostKey {
@@ -186,6 +278,9 @@ export interface ReverseProxySnapshot {
   logs: { timestamp: number; message: string }[]
   pendingHostKey: PendingHostKey | null
   profiles: ReverseProxyProfile[]
+  profileSyncStatuses?: Record<string, ProfileSyncStatus>
+  defaultSshDir?: string
+  defaultSshConfigPath?: string
   globalSettings: ReverseProxySettings
   engineVersion?: string
   ideStatus?: IdeInspectionResult | null
@@ -253,6 +348,49 @@ export const spbSaveProfile = (profile: ReverseProxyProfile) =>
     profile,
   })
 
+export const spbPatchProfile = (
+  id: string,
+  patch: Partial<ReverseProxyProfile>,
+  options?: { markManualOverride?: boolean; clearOverrides?: boolean },
+) =>
+  post<
+    ProfilesResult & {
+      profile: ReverseProxyProfile
+      profileSyncStatuses: Record<string, ProfileSyncStatus>
+      savedAt: number
+    }
+  >('/profiles/patch', {
+    id,
+    patch,
+    ...(options?.markManualOverride !== undefined
+      ? { markManualOverride: options.markManualOverride }
+      : {}),
+    ...(options?.clearOverrides !== undefined
+      ? { clearOverrides: options.clearOverrides }
+      : {}),
+  })
+
+export const spbValidateKeyPath = (path: string) =>
+  post<KeyValidationResult>('/profiles/validate-key', { path })
+
+export const spbRefreshSshConfig = (path?: string) =>
+  post<{
+    profileSyncStatuses: Record<string, ProfileSyncStatus>
+    warnings: string[]
+  }>('/ssh-config/refresh', path ? { path } : {})
+
+export const spbSyncSshConfig = (payload: {
+  profileId?: string
+  profileIds?: string[]
+  allLinked?: boolean
+  includeLegacy?: boolean
+  linkLegacy?: boolean
+  clearOverrides?: boolean
+  respectOverrides?: boolean
+  alias?: string
+  sshConfigPath?: string
+}) => post<SshConfigSyncResult>('/ssh-config/sync', payload)
+
 export const spbDeleteProfile = (id: string) =>
   post<ProfilesResult>('/profiles/delete', { id })
 
@@ -261,7 +399,10 @@ export const spbImportProfiles = (path: string) =>
     ProfilesResult & {
       added: ReverseProxyProfile[]
       duplicates: ReverseProxyProfile[]
+      updatable?: ImportUpdatableItem[]
       skipped: string[]
+      warnings?: string[]
+      profileSyncStatuses?: Record<string, ProfileSyncStatus>
     }
   >('/profiles/import', { path })
 

@@ -49,14 +49,21 @@ import {
   spbEnable,
   spbGetMixedPort,
   spbImportProfiles,
+  spbPatchProfile,
   spbProbeLocal,
+  spbRefreshSshConfig,
   spbSaveProfile,
+  spbSaveSettings,
+  spbSyncSshConfig,
   spbTestProxy,
   spbUninstall,
+  spbValidateKeyPath,
   useReverseProxyMixedPort,
+  type KeyValidationResult,
   type ReverseProxyProfile,
   type ReverseProxySnapshot,
 } from '@/services/reverse-proxy'
+import { formatReverseProxyError } from '@/utils/reverse-proxy-error'
 
 import {
   formatEndpoint,
@@ -65,6 +72,12 @@ import {
   reverseProxyMonoFont,
 } from './display'
 import { IdeStatusPanel } from './ide-status-panel'
+import {
+  hasUnsavedChanges,
+  resolveInitialProfileId,
+  resolveKeyPickerDefaultDir,
+} from './profile-helpers'
+import { SshConfigSyncDialog } from './ssh-config-sync-dialog'
 import { StatusOverview } from './status-overview'
 
 const SYNC_COMMAND = 'source "$HOME/.config/ssh-proxy-bridge/proxy.sh"'
@@ -80,15 +93,21 @@ export function ReverseProxyWorkspace({
 }) {
   const [search, setSearch] = useSearchParams()
   const [selection, setSelection] = useState(search.get('reverseProxyProfile'))
-  const profile =
-    selection === ''
-      ? undefined
-      : (snapshot.profiles.find(
-          ({ id }) => id === (selection ?? snapshot.activeProfileId),
-        ) ?? snapshot.profiles[0])
+  const resolvedId = resolveInitialProfileId({
+    searchSelection: selection,
+    activeProfileId: snapshot.activeProfileId,
+    lastSelectedProfileId: snapshot.globalSettings.lastSelectedProfileId,
+    profiles: snapshot.profiles,
+  })
+  const profile = resolvedId
+    ? snapshot.profiles.find(({ id }) => id === resolvedId)
+    : undefined
   const select = (id: string) => {
     setSelection(id)
     setSearch(id ? { reverseProxyProfile: id } : {}, { replace: true })
+    if (id && id !== snapshot.globalSettings.lastSelectedProfileId) {
+      void spbSaveSettings({ lastSelectedProfileId: id }).catch(() => {})
+    }
   }
   return (
     <ProfileWorkspace
@@ -123,11 +142,29 @@ function ProfileWorkspace({
   const [edits, setEdits] = useState<Partial<ReverseProxyProfile>>({})
   const [secret, setSecret] = useState('')
   const [busy, setBusy] = useState(false)
+  const [saveState, setSaveState] = useState<
+    'saved' | 'saving' | 'save_failed'
+  >('saved')
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [localKeyStatus, setLocalKeyStatus] =
+    useState<KeyValidationResult | null>(null)
+  const [syncDialogOpen, setSyncDialogOpen] = useState(false)
+  const [migrationBannerDismissed, setMigrationBannerDismissed] =
+    useState(false)
   const [menu, setMenu] = useState<HTMLElement | null>(null)
   const [confirmation, setConfirmation] = useState<
     'delete' | 'uninstall' | 'help' | null
   >(null)
   const { globalSettings, profiles, state, activity } = snapshot
+  const syncStatuses = snapshot.profileSyncStatuses ?? {}
+  const currentSyncStatus = profile ? syncStatuses[profile.id] : undefined
+  const pendingSyncCount = profiles.filter((item) => {
+    const st = syncStatuses[item.id]
+    return (
+      st?.syncState === 'update_available' ||
+      st?.syncState === 'migration_available'
+    )
+  }).length
   const { data: mixedPort, mutate: refreshMixedPort } =
     useReverseProxyMixedPort(globalSettings.autoSyncMixedPort)
   const draft: ReverseProxyProfile = {
@@ -152,13 +189,37 @@ function ProfileWorkspace({
   const effectivePort = mixedPort ?? draft.proxy_port
   const connected = state === 'connected' || state === 'enabled'
   const blocked = unavailable || busy || Boolean(activity)
+  const unsaved = hasUnsavedChanges(profile, edits)
+  const effectiveSaveState =
+    saveState === 'saving'
+      ? 'saving'
+      : saveState === 'save_failed'
+        ? 'save_failed'
+        : unsaved
+          ? 'unsaved'
+          : 'saved'
+  const effectiveKeyStatus =
+    edits.key_path !== undefined
+      ? localKeyStatus
+      : (currentSyncStatus?.keyStatus ?? null)
+  const keyStatusInvalid =
+    draft.auth === KEY_AUTH &&
+    effectiveKeyStatus !== null &&
+    effectiveKeyStatus.status !== 'valid' &&
+    effectiveKeyStatus.status !== 'empty'
   const activeProfile = profiles.find(
     ({ id }) => id === snapshot.activeProfileId,
   )
   const update = <Key extends keyof ReverseProxyProfile>(
     key: Key,
     value: ReverseProxyProfile[Key],
-  ) => setEdits((current) => ({ ...current, [key]: value }))
+  ) => {
+    if (saveState === 'save_failed') {
+      setSaveState('saved')
+      setSaveError(null)
+    }
+    setEdits((current) => ({ ...current, [key]: value }))
+  }
   const withLivePort = async () =>
     globalSettings.autoSyncMixedPort
       ? { ...draft, proxy_port: await spbGetMixedPort() }
@@ -178,23 +239,118 @@ function ProfileWorkspace({
     },
   )
   const save = async () => {
-    const result = await spbSaveProfile(await withLivePort())
-    await refresh()
-    select(result.profile.id)
-    setEdits({})
-    showNotice.success(t('settings.reverseProxy.feedback.saved'))
+    setSaveState('saving')
+    try {
+      const result = await spbSaveProfile(await withLivePort())
+      await refresh()
+      select(result.profile.id)
+      setEdits({})
+      setLocalKeyStatus(null)
+      setSaveState('saved')
+      setSaveError(null)
+      showNotice.success(t('settings.reverseProxy.feedback.saved'))
+      return result.profile
+    } catch (error) {
+      setSaveState('save_failed')
+      const formatted = formatReverseProxyError(error, t)
+      setSaveError(formatted.detail || formatted.summary)
+      throw error
+    }
+  }
+  const persistKeyPath = async (
+    nextPath: string,
+    options?: { fromPicker?: boolean },
+  ) => {
+    const cleaned = nextPath.trim()
+    if (!profile) {
+      if (!cleaned) {
+        update('key_path', '')
+        setLocalKeyStatus({
+          status: 'empty',
+          expandedPath: '',
+          parentDir: '',
+          reason: '',
+        })
+        return
+      }
+      const validation = await spbValidateKeyPath(cleaned)
+      if (validation.status !== 'valid') {
+        setLocalKeyStatus(validation)
+        showNotice.error(
+          validation.reason || t('settings.reverseProxy.keyAlert.invalid'),
+        )
+        return
+      }
+      update('key_path', cleaned)
+      setLocalKeyStatus(validation)
+      return
+    }
+    setSaveState('saving')
+    try {
+      await spbPatchProfile(
+        profile.id,
+        { key_path: cleaned, auth: KEY_AUTH },
+        {
+          markManualOverride:
+            (draft.config_source ?? 'manual') === 'ssh_config',
+        },
+      )
+      setEdits((current) => {
+        const next = { ...current }
+        delete next.key_path
+        delete next.auth
+        return next
+      })
+      setLocalKeyStatus(null)
+      setSaveState('saved')
+      setSaveError(null)
+      await refresh()
+      showNotice.success(
+        cleaned
+          ? t('settings.reverseProxy.feedback.keyAutoSaved')
+          : t('settings.reverseProxy.feedback.agentEnabled'),
+      )
+    } catch (error) {
+      setSaveState('save_failed')
+      const formatted = formatReverseProxyError(error, t)
+      const message = formatted.detail || formatted.summary
+      setSaveError(message)
+      if (options?.fromPicker) {
+        setEdits((current) => {
+          const next = { ...current }
+          delete next.key_path
+          return next
+        })
+      }
+      showNotice.error(message)
+    }
   }
   const connect = async () => {
     // Give unsaved connections the same identity as the profile when it is later saved.
     const id = draft.id || crypto.randomUUID().replaceAll('-', '')
     await spbConnect({ ...(await withLivePort()), id }, secret)
-    update('id', id)
+    if (profile) {
+      setEdits((current) => {
+        const next = { ...current }
+        delete next.key_path
+        delete next.auth
+        return next
+      })
+    } else {
+      update('id', id)
+    }
+    setSecret('')
+  }
+  const saveAndConnect = async () => {
+    const saved = await save()
+    await spbConnect(saved, secret)
     setSecret('')
   }
   const importProfiles = async () => {
     const path = await open({
       multiple: false,
       directory: false,
+      defaultPath: snapshot.defaultSshConfigPath ?? snapshot.defaultSshDir,
       title: t('settings.reverseProxy.profiles.import'),
     })
     if (!path) return
@@ -208,14 +364,83 @@ function ProfileWorkspace({
         skipped: result.skipped.length,
       }),
     )
+    if ((result.updatable?.length ?? 0) > 0) {
+      setSyncDialogOpen(true)
+    }
   }
   const chooseKey = async () => {
+    const defaultPath = resolveKeyPickerDefaultDir({
+      currentKeyPath: draft.key_path,
+      keyPathValid: effectiveKeyStatus?.status === 'valid',
+      lastKeyDirectory: globalSettings.lastKeyDirectory,
+      defaultSshDir: snapshot.defaultSshDir,
+    })
     const path = await open({
       multiple: false,
       directory: false,
+      defaultPath,
       title: t('settings.reverseProxy.fields.keyPath'),
     })
-    if (path) update('key_path', path)
+    if (!path) return
+    await persistKeyPath(path, { fromPicker: true })
+  }
+  const syncCurrentProfile = async () => {
+    if (!profile) return
+    const isManual = (currentSyncStatus?.configSource ?? 'manual') === 'manual'
+    const result = await spbSyncSshConfig({
+      profileId: profile.id,
+      ...(isManual && currentSyncStatus?.suggestedAlias
+        ? {
+            linkLegacy: true,
+            alias: currentSyncStatus.suggestedAlias,
+            sshConfigPath: currentSyncStatus.suggestedConfigPath ?? undefined,
+          }
+        : {}),
+    })
+    setEdits((current) => {
+      const next = { ...current }
+      delete next.key_path
+      delete next.host
+      delete next.port
+      delete next.username
+      return next
+    })
+    setLocalKeyStatus(null)
+    await refresh()
+    showNotice[result.failed.length > 0 ? 'warning' : 'success'](
+      t('settings.reverseProxy.sshSync.summary', {
+        updated: result.updated.length,
+        skipped: result.skipped.length,
+        conflicts: result.conflicts.length,
+        failed: result.failed.length,
+      }),
+    )
+  }
+  const syncAllProfiles = async () => {
+    const result = await spbSyncSshConfig({
+      allLinked: true,
+      includeLegacy: true,
+    })
+    await refresh()
+    showNotice[result.failed.length > 0 ? 'warning' : 'success'](
+      t('settings.reverseProxy.sshSync.summary', {
+        updated: result.updated.length,
+        skipped: result.skipped.length,
+        conflicts: result.conflicts.length,
+        failed: result.failed.length,
+      }),
+    )
+  }
+  const switchToManualMode = async () => {
+    if (!profile) return
+    await spbPatchProfile(profile.id, { config_source: 'manual' })
+    await refresh()
+    showNotice.info(t('settings.reverseProxy.source.switchedToManual'))
+  }
+  const refreshSshConfigNow = async () => {
+    await spbRefreshSshConfig()
+    await refresh()
+    showNotice.info(t('settings.reverseProxy.sshSync.refreshed'))
   }
   const syncPort = async () => {
     const port = await spbGetMixedPort()
@@ -449,6 +674,13 @@ function ProfileWorkspace({
             {profiles.map((item) => {
               const selected = profile?.id === item.id
               const isActive = snapshot.activeProfileId === item.id
+              const itemSync = syncStatuses[item.id]
+              const itemNeedsAttention =
+                itemSync &&
+                (itemSync.syncState === 'update_available' ||
+                  itemSync.syncState === 'migration_available' ||
+                  (itemSync.keyStatus.status !== 'valid' &&
+                    itemSync.keyStatus.status !== 'empty'))
               return (
                 <Tooltip
                   key={item.id}
@@ -506,6 +738,18 @@ function ProfileWorkspace({
                       />
                     )}
                     {item.name}
+                    {itemNeedsAttention && (
+                      <Box
+                        sx={{
+                          width: 6,
+                          height: 6,
+                          borderRadius: '50%',
+                          bgcolor: 'warning.main',
+                          ml: 0.65,
+                          flexShrink: 0,
+                        }}
+                      />
+                    )}
                   </Button>
                 </Tooltip>
               )
@@ -555,6 +799,38 @@ function ProfileWorkspace({
             </Button>
             <Button
               size="small"
+              startIcon={<SyncRounded sx={{ fontSize: 16 }} />}
+              disabled={blocked}
+              onClick={() => setSyncDialogOpen(true)}
+              sx={{
+                ...quietActionSx,
+                ...(pendingSyncCount > 0
+                  ? {
+                      color: 'warning.main',
+                      fontWeight: 600,
+                    }
+                  : {}),
+              }}
+            >
+              {t('settings.reverseProxy.sshSync.button')}
+              {pendingSyncCount > 0 && (
+                <Box
+                  component="span"
+                  sx={{
+                    ml: 0.5,
+                    px: 0.6,
+                    borderRadius: 999,
+                    fontSize: '0.75rem',
+                    bgcolor: alpha(theme.palette.warning.main, 0.18),
+                    color: 'warning.main',
+                  }}
+                >
+                  {pendingSyncCount}
+                </Box>
+              )}
+            </Button>
+            <Button
+              size="small"
               startIcon={<DeleteOutlineRounded sx={{ fontSize: 16 }} />}
               disabled={!canDelete}
               onClick={() => setConfirmation('delete')}
@@ -588,6 +864,44 @@ function ProfileWorkspace({
           proxy={local}
         />
 
+        {!migrationBannerDismissed && pendingSyncCount > 0 && (
+          <Alert
+            severity="info"
+            onClose={() => setMigrationBannerDismissed(true)}
+            action={
+              <Stack direction="row" spacing={0.75}>
+                <Button
+                  size="small"
+                  color="inherit"
+                  disabled={blocked}
+                  onClick={() => setSyncDialogOpen(true)}
+                >
+                  {t('settings.reverseProxy.sshSync.reviewAndSync')}
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="inherit"
+                  disabled={blocked}
+                  onClick={() => void run(syncAllProfiles, false)}
+                >
+                  {t('settings.reverseProxy.sshSync.syncAllShort')}
+                </Button>
+              </Stack>
+            }
+            sx={{
+              borderRadius: 2,
+              py: 0.5,
+              alignItems: 'center',
+              border: `1px solid ${alpha(theme.palette.info.main, 0.25)}`,
+            }}
+          >
+            {t('settings.reverseProxy.sshSync.banner', {
+              count: pendingSyncCount,
+            })}
+          </Alert>
+        )}
+
         {snapshot.error && (
           <Alert
             severity="error"
@@ -619,15 +933,47 @@ function ProfileWorkspace({
               sx={{
                 justifyContent: 'space-between',
                 alignItems: 'center',
+                flexWrap: 'wrap',
                 gap: 1,
               }}
             >
-              <Typography
-                variant="subtitle1"
-                sx={{ fontWeight: 700, fontSize: '1.125rem' }}
+              <Stack
+                direction="row"
+                spacing={0.75}
+                sx={{ alignItems: 'center', flexWrap: 'wrap' }}
               >
-                {t('settings.reverseProxy.connection.title')}
-              </Typography>
+                <Typography
+                  variant="subtitle1"
+                  sx={{ fontWeight: 700, fontSize: '1.125rem' }}
+                >
+                  {t('settings.reverseProxy.connection.title')}
+                </Typography>
+                {profile && (
+                  <Chip
+                    size="small"
+                    color={
+                      effectiveSaveState === 'save_failed'
+                        ? 'error'
+                        : effectiveSaveState === 'unsaved'
+                          ? 'warning'
+                          : effectiveSaveState === 'saving'
+                            ? 'info'
+                            : 'success'
+                    }
+                    variant="outlined"
+                    label={t(
+                      effectiveSaveState === 'saving'
+                        ? 'settings.reverseProxy.saveState.saving'
+                        : effectiveSaveState === 'save_failed'
+                          ? 'settings.reverseProxy.saveState.failed'
+                          : effectiveSaveState === 'unsaved'
+                            ? 'settings.reverseProxy.saveState.unsaved'
+                            : 'settings.reverseProxy.saveState.saved',
+                    )}
+                    sx={{ height: 24, fontSize: '0.75rem' }}
+                  />
+                )}
+              </Stack>
               <Button
                 size="small"
                 disabled={blocked}
@@ -644,6 +990,120 @@ function ProfileWorkspace({
                 {t('settings.reverseProxy.actions.saveProfile')}
               </Button>
             </Stack>
+
+            {profile && (
+              <Stack
+                direction="row"
+                spacing={0.75}
+                sx={{
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  px: 1.25,
+                  py: 0.75,
+                  borderRadius: 1.5,
+                  bgcolor: surfaces.subtleBg,
+                  border: `1px solid ${surfaces.hairline}`,
+                }}
+              >
+                <Stack
+                  direction="row"
+                  spacing={0.75}
+                  sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                >
+                  <Chip
+                    size="small"
+                    color={
+                      currentSyncStatus?.configSource === 'ssh_config'
+                        ? 'primary'
+                        : 'default'
+                    }
+                    variant="outlined"
+                    label={
+                      currentSyncStatus?.configSource === 'ssh_config'
+                        ? t('settings.reverseProxy.source.followHost', {
+                            alias:
+                              currentSyncStatus.sshHostAlias ?? profile.name,
+                          })
+                        : t('settings.reverseProxy.source.manual')
+                    }
+                    sx={{ height: 24, fontSize: '0.75rem' }}
+                  />
+                  {currentSyncStatus?.syncState === 'update_available' && (
+                    <Chip
+                      size="small"
+                      color="warning"
+                      label={t(
+                        'settings.reverseProxy.sshSync.states.updateAvailable',
+                      )}
+                      sx={{ height: 24, fontSize: '0.75rem' }}
+                    />
+                  )}
+                  {currentSyncStatus?.syncState === 'migration_available' && (
+                    <Chip
+                      size="small"
+                      color="info"
+                      label={t(
+                        'settings.reverseProxy.sshSync.states.migrationAvailable',
+                      )}
+                      sx={{ height: 24, fontSize: '0.75rem' }}
+                    />
+                  )}
+                </Stack>
+                <Stack direction="row" spacing={0.5}>
+                  {(currentSyncStatus?.syncState === 'update_available' ||
+                    currentSyncStatus?.syncState === 'migration_available') && (
+                    <Button
+                      size="small"
+                      disabled={blocked}
+                      onClick={() => void run(syncCurrentProfile, false)}
+                      sx={{
+                        ...quietActionSx,
+                        py: 0.15,
+                        color: 'primary.main',
+                        fontSize: '0.8125rem',
+                      }}
+                    >
+                      {currentSyncStatus.configSource === 'ssh_config'
+                        ? t('settings.reverseProxy.sshSync.syncOne')
+                        : t('settings.reverseProxy.sshSync.linkAndSync')}
+                    </Button>
+                  )}
+                  {currentSyncStatus?.configSource === 'ssh_config' ? (
+                    <Button
+                      size="small"
+                      disabled={blocked}
+                      onClick={() => void run(switchToManualMode, false)}
+                      sx={{ ...quietActionSx, py: 0.15, fontSize: '0.8125rem' }}
+                    >
+                      {t('settings.reverseProxy.source.switchToManual')}
+                    </Button>
+                  ) : (
+                    currentSyncStatus?.suggestedAlias &&
+                    currentSyncStatus.syncState !== 'migration_available' && (
+                      <Button
+                        size="small"
+                        disabled={blocked}
+                        onClick={() => void run(syncCurrentProfile, false)}
+                        sx={{
+                          ...quietActionSx,
+                          py: 0.15,
+                          fontSize: '0.8125rem',
+                        }}
+                      >
+                        {t('settings.reverseProxy.source.followSshConfig')}
+                      </Button>
+                    )
+                  )}
+                </Stack>
+              </Stack>
+            )}
+
+            {effectiveSaveState === 'save_failed' && saveError && (
+              <Alert severity="error" sx={{ borderRadius: 1.5, py: 0.25 }}>
+                {saveError}
+              </Alert>
+            )}
 
             <Box
               sx={{
@@ -730,35 +1190,145 @@ function ProfileWorkspace({
             </Box>
 
             {draft.auth === KEY_AUTH && (
-              <Stack
-                direction="row"
-                spacing={1}
-                sx={{ alignItems: 'flex-end' }}
-              >
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  {field('key_path', t('settings.reverseProxy.fields.keyPath'))}
-                </Box>
-                <Button
-                  size="small"
-                  disabled={busy}
-                  onClick={() => void run(chooseKey, false)}
-                  sx={{
-                    height: 42,
-                    fontSize: '0.875rem',
-                    borderRadius: 1.5,
-                    textTransform: 'none',
-                    px: 1.75,
-                    flexShrink: 0,
-                    color: 'text.primary',
-                    bgcolor: surfaces.subtleBg,
-                    border: `1px solid ${surfaces.inputBorder}`,
-                    '&:hover': {
-                      bgcolor: surfaces.subtleHoverBg,
-                    },
-                  }}
+              <Stack spacing={1}>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{ alignItems: 'flex-end' }}
                 >
-                  {t('settings.reverseProxy.actions.browse')}
-                </Button>
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    {labeledField(
+                      t('settings.reverseProxy.fields.keyPath'),
+                      <TextField
+                        fullWidth
+                        size="small"
+                        disabled={busy}
+                        error={keyStatusInvalid}
+                        placeholder={t(
+                          'settings.reverseProxy.fields.keyPathPlaceholder',
+                        )}
+                        value={draft.key_path}
+                        sx={softInputSx}
+                        onChange={(event) => {
+                          setLocalKeyStatus(null)
+                          update('key_path', event.target.value)
+                        }}
+                        onBlur={() => {
+                          if (
+                            profile &&
+                            edits.key_path !== undefined &&
+                            edits.key_path.trim() !== profile.key_path
+                          ) {
+                            void run(
+                              () => persistKeyPath(draft.key_path),
+                              false,
+                            )
+                          }
+                        }}
+                        onKeyDown={(event) => {
+                          if (
+                            event.key === 'Enter' &&
+                            profile &&
+                            edits.key_path !== undefined &&
+                            edits.key_path.trim() !== profile.key_path
+                          ) {
+                            event.preventDefault()
+                            void run(
+                              () => persistKeyPath(draft.key_path),
+                              false,
+                            )
+                          }
+                        }}
+                      />,
+                    )}
+                  </Box>
+                  <Button
+                    size="small"
+                    disabled={busy}
+                    onClick={() => void run(chooseKey, false)}
+                    sx={{
+                      height: 42,
+                      fontSize: '0.875rem',
+                      borderRadius: 1.5,
+                      textTransform: 'none',
+                      px: 1.75,
+                      flexShrink: 0,
+                      color: 'text.primary',
+                      bgcolor: surfaces.subtleBg,
+                      border: `1px solid ${surfaces.inputBorder}`,
+                      '&:hover': {
+                        bgcolor: surfaces.subtleHoverBg,
+                      },
+                    }}
+                  >
+                    {t('settings.reverseProxy.actions.browse')}
+                  </Button>
+                </Stack>
+
+                {!draft.key_path.trim() && (
+                  <Typography variant="caption" color="text.secondary">
+                    {t('settings.reverseProxy.fields.sshAgentHint')}
+                  </Typography>
+                )}
+
+                {keyStatusInvalid && effectiveKeyStatus && (
+                  <Alert severity="warning" sx={{ borderRadius: 1.5, py: 0.5 }}>
+                    <Stack spacing={0.75}>
+                      <Typography variant="body2">
+                        {effectiveKeyStatus.reason ||
+                          t('settings.reverseProxy.keyAlert.invalid')}
+                      </Typography>
+                      <Stack
+                        direction="row"
+                        spacing={0.75}
+                        sx={{ flexWrap: 'wrap', gap: 0.5 }}
+                      >
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          color="inherit"
+                          disabled={busy}
+                          onClick={() => void run(chooseKey, false)}
+                        >
+                          {t('settings.reverseProxy.keyAlert.chooseNewKey')}
+                        </Button>
+                        {profile &&
+                          (currentSyncStatus?.sshHostAlias ||
+                            currentSyncStatus?.suggestedAlias) && (
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="inherit"
+                              disabled={blocked}
+                              onClick={() =>
+                                void run(syncCurrentProfile, false)
+                              }
+                            >
+                              {t('settings.reverseProxy.keyAlert.syncProfile')}
+                            </Button>
+                          )}
+                        <Button
+                          size="small"
+                          color="inherit"
+                          disabled={blocked}
+                          onClick={() => void run(refreshSshConfigNow, false)}
+                        >
+                          {t('settings.reverseProxy.sshSync.refresh')}
+                        </Button>
+                        <Button
+                          size="small"
+                          color="inherit"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(() => persistKeyPath(''), false)
+                          }
+                        >
+                          {t('settings.reverseProxy.keyAlert.useAgent')}
+                        </Button>
+                      </Stack>
+                    </Stack>
+                  </Alert>
+                )}
               </Stack>
             )}
           </Stack>
@@ -940,6 +1510,19 @@ function ProfileWorkspace({
             >
               {t('settings.reverseProxy.actions.connect')}
             </Button>
+            {!profile && (
+              <Button
+                variant="outlined"
+                disabled={blocked || state !== 'disconnected'}
+                onClick={() => void run(saveAndConnect)}
+                sx={{
+                  ...softActionBtnSx,
+                  borderColor: surfaces.inputBorder,
+                }}
+              >
+                {t('settings.reverseProxy.actions.saveAndConnect')}
+              </Button>
+            )}
             <Button
               variant="contained"
               disableElevation
@@ -1125,6 +1708,15 @@ function ProfileWorkspace({
           {t('settings.reverseProxy.dialog.helpTitle')}
         </MenuItem>
       </Menu>
+
+      <SshConfigSyncDialog
+        open={syncDialogOpen}
+        onClose={() => setSyncDialogOpen(false)}
+        profiles={profiles}
+        syncStatuses={syncStatuses}
+        blocked={blocked}
+        onSynced={refresh}
+      />
 
       <Dialog
         open={confirmation !== null}
