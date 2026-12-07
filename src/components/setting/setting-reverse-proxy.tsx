@@ -10,11 +10,13 @@ import { RoutingRulesDialog } from '@/components/reverse-proxy/routing-rules-dia
 import { showNotice } from '@/services/notice-service'
 import {
   spbCallMirrors,
+  spbRetryEngine,
   spbSaveProfile,
   spbSaveSettings,
   useReverseProxyState,
   type ReverseProxyProfile,
 } from '@/services/reverse-proxy'
+import { formatReverseProxyError } from '@/utils/reverse-proxy-error'
 
 import { SettingItem, SettingList } from './mods/setting-comp'
 
@@ -72,9 +74,21 @@ export default function SettingReverseProxy({
       <SettingList title={t('settings.reverseProxy.policy.title')}>
         {error && (
           <Box component="li" sx={{ px: 2, listStyle: 'none' }}>
-            <Alert severity="error">
+            <Alert
+              severity="error"
+              action={
+                <Button
+                  color="inherit"
+                  size="small"
+                  disabled={busy}
+                  onClick={() => void run(() => spbRetryEngine())}
+                >
+                  {t('settings.reverseProxy.engine.retry')}
+                </Button>
+              }
+            >
               {t('settings.reverseProxy.feedback.unavailable', {
-                error: String(error),
+                error: formatReverseProxyError(error, t).summary,
               })}
             </Alert>
           </Box>

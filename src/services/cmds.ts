@@ -26,6 +26,18 @@ export const requestReverseProxy = <Result>(path: string, body: object) =>
 export const getReverseProxyMixedPort = () =>
   invoke<number>('spb_get_mixed_port')
 
+export const getReverseProxyEngineStatus = <Status>() =>
+  invoke<Status>('spb_engine_status')
+
+export const retryReverseProxyEngine = <Status>() =>
+  invoke<Status>('spb_retry_engine')
+
+export const restartReverseProxyEngine = <Status>() =>
+  invoke<Status>('spb_restart_engine')
+
+export const exportReverseProxyDiagnostics = (path: string) =>
+  invoke<{ path: string; bytes: number }>('spb_export_diagnostics', { path })
+
 export type {
   RunningMode,
   RunStateView as RunState,

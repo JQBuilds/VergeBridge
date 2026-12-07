@@ -134,3 +134,30 @@ your own device. See the [Privacy Policy](../PRIVACY.md) for details.
 ## License
 
 GPL-3.0 License. See the [license file](../LICENSE) for details.
+
+
+---
+
+## VergeBridge Reverse Proxy & Troubleshooting FAQ
+
+VergeBridge (`v1.1.0+`) embeds SSH Reverse Proxy Bridge (`spb-engine`) with automatic non-interactive `~/.bashrc` migration, Antigravity Hub / VS Code / Codex proxy inheritance inspection, safe backend restart, persistent sanitized engine logs, and an on-demand Diagnostics Center.
+
+### Why can `curl` reach Google while Antigravity sign-in fails?
+
+Default Ubuntu `~/.bashrc` files include a non-interactive early return (`case $- in *i*) ;; *) return;; esac`). Interactive terminals run `curl` after sourcing the whole `.bashrc`, whereas remote Antigravity Hub backends (such as `~/.antigravity-hub-server/bin/<version>/language_server`) start in a non-interactive SSH shell. If the proxy hook sits below `return`, those background processes never inherit `http_proxy` / `https_proxy`. VergeBridge `v1.1.0+` installs and automatically migrates the managed hook before the early return.
+
+### Why might an IDE still need a one-time restart even with Fixed Proxy Entry enabled?
+
+Fixed Proxy Entry (Loopback Relay) prevents restarts when the tunnel port changes or SSH reconnects **for processes that already inherited the fixed proxy endpoint**. An older IDE backend started before the proxy was enabled or before `~/.bashrc` migration still holds its original startup environment and needs one clean restart to pick up the fixed proxy entry.
+
+### How can I fix this without `sudo`?
+
+All VergeBridge remote files live in your SSH user home directory (`~/.bashrc` and `~/.config/ssh-proxy-bridge/`). No `sudo` or `/etc/ssh/sshd_config` changes are required. Upgrade VergeBridge, re-enable the reverse proxy to auto-migrate `~/.bashrc` and upgrade remote scripts, then use **Stop Outdated Backend** in the IDE status panel to gently restart your user's outdated backend.
+
+### What if the Reverse Proxy page fails to load?
+
+The banner displays the human-readable cause and sanitized technical detail (never `[object Object]`). Use **Retry**, **Restart Engine**, or **View / Export Diagnostics** to inspect persistent sanitized engine logs.
+
+### Do I need to reconfigure my servers after upgrading?
+
+No. Overwriting the `.dmg` / installer or using in-app auto-updates preserves all saved server profiles, SSH known hosts, Clash/Mihomo configs, mirror settings, language, and theme, and automatically migrates legacy remote `.bashrc` blocks and scripts.

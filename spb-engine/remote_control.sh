@@ -1,4 +1,5 @@
 #!/bin/sh
+# spb-control-version: 2
 set -eu
 umask 077
 base="$HOME/.config/ssh-proxy-bridge"

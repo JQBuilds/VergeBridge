@@ -177,13 +177,13 @@ class RemoteVSCodeProxy:
             self._mkdir(posixpath.dirname(path))
             self.sftp.mkdir(path, mode=0o700)
 
-    def apply(self, port: int, direct_domains: str = ""):
+    def apply(self, port: int, direct_domains: str = "") -> str:
         # The bridge has already acquired the remote lease before calling this.
         if self.require_server_dir:
             try:
                 self.sftp.stat(self.server_root)
             except FileNotFoundError:
-                return False
+                return "skipped"
         self.restore(force=True)
         original = self._read(self.settings)
         text = original.decode("utf-8") if original is not None else "{}\n"
@@ -207,6 +207,7 @@ class RemoteVSCodeProxy:
             if self._read(self.settings) != original:
                 raise ValueError("VS Code 设置在操作期间发生变化，请重试；未覆盖最新改动")
             self._write(self.settings, changed.encode("utf-8"))
+        return "configured"
 
     def restore(self, force=False):
         raw = self._read(self.journal)

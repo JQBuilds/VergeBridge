@@ -64,6 +64,7 @@ import {
   reverseProxyCard,
   reverseProxyMonoFont,
 } from './display'
+import { IdeStatusPanel } from './ide-status-panel'
 import { StatusOverview } from './status-overview'
 
 const SYNC_COMMAND = 'source "$HOME/.config/ssh-proxy-bridge/proxy.sh"'
@@ -995,6 +996,16 @@ function ProfileWorkspace({
             </Button>
           </Stack>
         </Stack>
+
+        {(connected || draft.vscode_proxy) && (
+          <IdeStatusPanel
+            connected={connected}
+            enabled={state === 'enabled'}
+            ideStatus={snapshot.ideStatus}
+            blocked={blocked}
+            onUpdated={refresh}
+          />
+        )}
 
         <Stack spacing={0.75}>
           <Stack

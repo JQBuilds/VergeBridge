@@ -12,7 +12,9 @@
 - **内置「反向代理」侧边栏模块**：
   - 保留清晰的三节点拓扑状态栏（`远程服务器 -> 反向隧道 -> 本机代理`），支持实时上传/下载速度、累计流量与趋势图展示。
   - 支持多服务器配置管理、一键导入 `~/.ssh/config`、SSH 密钥/密码登录与首次连接 Host Key 指纹确认。
-  - **固定代理入口（常驻 Loopback Relay）**：远程常驻进程免重启即可无缝切换代理/直连状态，并自动同步 VS Code / Codex / Antigravity 远程代理配置，避免远程登录回调 502 错误。
+  - **固定代理入口（常驻 Loopback Relay）**：远程常驻进程免重启即可无缝切换代理/直连状态，并自动将 `~/.bashrc` 同步入口安装/迁移至非交互式提前返回之前，让 VS Code / Codex / 新版 Antigravity Hub 远程后台进程可直接继承反向代理环境。
+  - **IDE 代理继承检测与诊断中心**：独立显示 VS Code / Codex / 旧版 Antigravity / 新版 Antigravity Hub 的配置与进程环境继承状态，提供安全重启引导、端到端诊断、Google OAuth 网络可达性检查与脱敏诊断导出。
+  - **高可靠反向代理引擎守护**：启动 `/health` 就绪探测、single-flight 并发去重、有界退避自恢复、优雅关闭进程组回收与脱敏持久化日志。
   - **国内镜像直连分流**：内置国内常用镜像域名直连规则，支持自定义分流规则与 45 秒异常自动回退保护。
   - **远程 Linux 镜像源管理**：支持一键探测系统镜像源（apt / pip / conda / npm / docker 等）、测速、Diff 预览、应用与回滚。
 - **统一设置中心**：在 **设置 -> 反向代理设置** 中集中管理反代默认策略，并支持一键读取/同步当前 VergeBridge 的本地 `Mixed Port`。
@@ -70,6 +72,30 @@ bash scripts/build-spb-engine.sh
 # 3. 构建桌面安装包
 pnpm run build
 ```
+
+---
+
+## 常见故障排查（FAQ）
+
+### 为什么 `curl` 可以访问 Google，但是 Antigravity 登录失败？
+
+Ubuntu 默认 `~/.bashrc` 顶部通常包含非交互式提前返回（`case $- in *i*) ;; *) return;; esac`）。交互式终端执行 `curl` 时会完整加载 `.bashrc` 与代理变量，但远程 Antigravity Hub 后台进程（如 `~/.antigravity-hub-server/bin/<version>/language_server`）由非交互式 SSH 启动，如果代理入口位于 `return` 之后，后台进程将无法继承代理环境变量。VergeBridge `v1.1.0+` 会自动把托管入口安装或迁移至 `.bashrc` 顶部，并提供 IDE 后台代理继承检测。
+
+### 为什么启用固定代理入口后仍可能需要首次重启 IDE？
+
+固定代理入口（Loopback Relay）确保后续代理端口变化或 SSH 断线重连时，**已经继承了该固定入口的长期进程无需重启**；但如果在开启代理或完成 `.bashrc` 迁移之前，旧 IDE 后台进程已经启动且未继承代理环境变量，仍需温和停止该旧后台并重新连接 IDE 一次。
+
+### 如何在没有 `sudo` 权限时修复？
+
+VergeBridge 的所有远程配置均位于当前 SSH 用户主目录（`~/.bashrc` 与 `~/.config/ssh-proxy-bridge/`），完全无需 `sudo` 或修改 `/etc/ssh/sshd_config`。升级到新版并重新开启代理即可自动完成 `.bashrc` 迁移与远程脚本升级，并通过界面中的「停止旧后台进程」安全重启当前用户拥有的过期 IDE 后台。
+
+### Reverse Proxy 页面加载失败怎么办？
+
+页面顶部横幅会直接展示可读的错误原因与状态（不再出现 `[object Object]`），可依次点击 **重试**、**重启引擎**，或点击 **查看诊断 / 导出诊断** 查看脱敏引擎启动日志并排查原因。
+
+### 升级后是否需要重新配置服务器？
+
+不需要。覆盖安装新版 DMG/安装包或应用内自动更新均会保留原有服务器配置（`profiles.json`）、SSH 凭据信任记录、Clash/Mihomo 配置、镜像源配置、语言与主题，并在下次开启代理时自动迁移旧版 `.bashrc` 托管块与远程脚本。
 
 ---
 

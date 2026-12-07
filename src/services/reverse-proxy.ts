@@ -1,9 +1,13 @@
 import useSWR from 'swr'
 
 import {
+  exportReverseProxyDiagnostics,
+  getReverseProxyEngineStatus,
   getReverseProxyMixedPort,
   getReverseProxyState,
   requestReverseProxy,
+  restartReverseProxyEngine,
+  retryReverseProxyEngine,
 } from './cmds'
 
 export const PASSWORD_AUTH = '密码登录'
@@ -37,6 +41,124 @@ export interface PendingHostKey {
   fingerprint: string
 }
 
+type EngineLifecycleState =
+  | 'stopped'
+  | 'starting'
+  | 'ready'
+  | 'recovering'
+  | 'stopping'
+  | 'failed'
+
+export interface ReverseProxyEngineStatus {
+  state: EngineLifecycleState
+  appVersion: string
+  engineVersion: string | null
+  os: string
+  arch: string
+  pid: number | null
+  port: number | null
+  lastStartupMs: number | null
+  startedAtMs: number | null
+  recoveryAttempts: number
+  consecutiveFailures: number
+  nextRetryInMs: number | null
+  sessionInterruptedByRestart: boolean
+  lastError: {
+    code: string
+    detail: string
+    timestampMs: number
+  } | null
+  logPath: string | null
+  recentLogs: string[]
+}
+
+interface IdeProcessInfo {
+  pid: number
+  name: string
+  version: string | null
+  startTime: number | null
+  proxyMatch: boolean | null
+  detectedProxy: string | null
+  hasNoProxy: boolean | null
+  verificationStatus:
+    | 'proxy_inherited'
+    | 'proxy_missing'
+    | 'proxy_mismatch'
+    | 'proxy_inactive'
+    | 'verification_unavailable'
+}
+
+export interface IdeStatusItem {
+  id: 'antigravity_hub' | 'antigravity_legacy' | 'vscode' | 'codex'
+  label: string
+  installed: boolean
+  configMode: 'shell_env' | 'settings_json'
+  configStatus:
+    | 'configured'
+    | 'skipped'
+    | 'shell_env'
+    | 'failed'
+    | 'not_installed'
+  configError: string | null
+  settingsFileExists: boolean
+  settingsProxy: string | null
+  processStatus:
+    | 'proxy_inherited'
+    | 'restart_required'
+    | 'verification_unavailable'
+    | 'not_running'
+    | 'running'
+  restartRequired: boolean
+  restartCommand: string | null
+  processes: IdeProcessInfo[]
+}
+
+interface ShellStatusInfo {
+  connected: boolean
+  loginShell: string
+  isBash: boolean | null
+  bashrc: {
+    present: boolean
+    positionOk: boolean
+    needsMigration: boolean
+    duplicateBlocks: number
+    corrupted: boolean
+    hasNonInteractiveGuard: boolean
+    error: string | null
+  } | null
+  expectedProxy?: string | null
+  nonInteractiveHttpProxy?: string | null
+  nonInteractiveHttpsProxy?: string | null
+  nonInteractiveNoProxy?: string | null
+  nonInteractiveOk: boolean
+}
+
+export interface IdeInspectionResult {
+  loginShell: string
+  expectedProxy: string | null
+  items: IdeStatusItem[]
+  shell?: ShellStatusInfo
+  checkedAt?: number
+}
+
+export interface DiagnosticCheckItem {
+  id: string
+  status: 'pass' | 'warn' | 'fail' | 'skipped' | 'unavailable'
+  summary: string
+  detail: string
+  remediation: string
+}
+
+export interface ReverseProxyDiagnosticsResult {
+  checkedAt: number
+  engineVersion: string
+  connected: boolean
+  enabled: boolean
+  checks: DiagnosticCheckItem[]
+  ideStatus: IdeInspectionResult | null
+  shellStatus: ShellStatusInfo | null
+}
+
 export interface ReverseProxySnapshot {
   state:
     | 'disconnected'
@@ -65,6 +187,9 @@ export interface ReverseProxySnapshot {
   pendingHostKey: PendingHostKey | null
   profiles: ReverseProxyProfile[]
   globalSettings: ReverseProxySettings
+  engineVersion?: string
+  ideStatus?: IdeInspectionResult | null
+  shellStatus?: ShellStatusInfo | null
 }
 
 type ProfilesResult = { profiles: ReverseProxyProfile[] }
@@ -74,13 +199,47 @@ const post = <Result>(path: string, body: object = {}) =>
   requestReverseProxy<Result>(path, body)
 
 const spbGetState = () => getReverseProxyState<ReverseProxySnapshot>()
+const spbGetEngineStatus = () =>
+  getReverseProxyEngineStatus<ReverseProxyEngineStatus>()
 export const spbGetMixedPort = getReverseProxyMixedPort
 
 export const useReverseProxyState = () =>
   useSWR('spb/state', spbGetState, {
     refreshInterval: 1000,
     dedupingInterval: 500,
-    errorRetryInterval: 1000,
+    errorRetryInterval: 2000,
+    keepPreviousData: true,
+  })
+
+export const useReverseProxyEngineStatus = () =>
+  useSWR('spb/engine-status', spbGetEngineStatus, {
+    refreshInterval: 2000,
+    dedupingInterval: 500,
+  })
+
+export const spbRetryEngine = () =>
+  retryReverseProxyEngine<ReverseProxyEngineStatus>()
+
+export const spbRestartEngine = () =>
+  restartReverseProxyEngine<ReverseProxyEngineStatus>()
+
+export const spbExportDiagnostics = (path: string) =>
+  exportReverseProxyDiagnostics(path)
+
+export const spbInspectIde = () => post<IdeInspectionResult>('/ide/inspect')
+
+export const spbRestartIde = (target: IdeStatusItem['id'], pids?: number[]) =>
+  post<{
+    target: string
+    stopped: number[]
+    stillRunning: number[]
+    skipped: { pid: number; reason: string }[]
+    ideStatus?: IdeInspectionResult
+  }>('/ide/restart', { target, confirm: true, ...(pids ? { pids } : {}) })
+
+export const spbRunDiagnostics = (includeOauthCheck = false) =>
+  post<ReverseProxyDiagnosticsResult>('/diagnostics/run', {
+    includeOauthCheck,
   })
 
 export const useReverseProxyMixedPort = (enabled: boolean) =>

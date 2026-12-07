@@ -13,7 +13,7 @@ case "$triple" in
     *-windows-*) suffix=.exe ;;
 esac
 
-"${SPB_PYTHON:-python3}" -m PyInstaller --noconfirm --distpath "$dist" --workpath "$build/work" \
+"${SPB_PYTHON:-python3}" -m PyInstaller --clean --noconfirm --distpath "$dist" --workpath "$build/work" \
     "$root/spb-engine/spb_engine.spec"
 mkdir -p -- "$destination"
 binary="$destination/spb-engine-$triple$suffix"

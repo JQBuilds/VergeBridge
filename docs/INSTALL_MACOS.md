@@ -69,11 +69,13 @@ VergeBridge 的反代引擎 (`spb-engine`) 与独立版 SSH Proxy Bridge 共享�
 
 ---
 
-## 6. 软件自动更新
+## 6. 软件自动更新与覆盖升级
 
 VergeBridge 内置 Tauri v2 签名自动更新器：
 - 更新源：`https://github.com/JQBuilds/VergeBridge/releases/latest/download/latest.json`
 - 在 **设置 -> Verge 设置** 中点击 **检查更新** 即可检测并下载经过签名验证的新版本（支持 `darwin-aarch64` 与 `darwin-x86_64`）。
+- **平滑覆盖升级**：直接下载新版 `.dmg` 拖入 `/Applications` 覆盖安装，或使用应用内自动更新，均会完整保留已有服务器配置、SSH Host Key 记录、Clash/Mihomo 配置、镜像源配置、语言与主题；首次连接远程服务器并开启代理时，新版会自动将旧版位于 `~/.bashrc` 末尾的代理同步块安全迁移至非交互式返回之前，并同步更新 `proxy.sh`、`control.sh` 与 `relay.py`。
+- 如遇反向代理异常或 Antigravity Hub 后台未继承代理，可在 **反向代理** 页面点击 **诊断** 查看引擎脱敏日志、运行端到端检测或导出脱敏诊断报告。
 
 ---
 
