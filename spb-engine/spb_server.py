@@ -17,7 +17,7 @@ from bridge import APP_DIR, ASSET_DIR, Bridge, Profile, ProfileStore, import_ssh
 from diagnostics import run_diagnostics
 from mirrors import RemoteMirrors
 
-ENGINE_VERSION = "1.1.0"
+ENGINE_VERSION = "1.1.1"
 PROTOCOL_VERSION = 2
 
 

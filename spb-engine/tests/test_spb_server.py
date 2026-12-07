@@ -10,7 +10,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from spb_server import Engine, Server
+from spb_server import ENGINE_VERSION, Engine, Server
 
 
 TOKEN = "test-token"
@@ -67,7 +67,7 @@ def test_health_and_state_require_token(api):
     code, health = call("/health")
     assert code == 200
     assert health["ok"] is True
-    assert health["version"] == "1.1.0"
+    assert health["version"] == ENGINE_VERSION
     assert health["protocol"] == 2
     assert health["stopping"] is False
     code, state = call("/state")
@@ -227,6 +227,6 @@ def test_diagnostics_endpoint_when_disconnected(api):
     code, report = call("/diagnostics/run", {"includeOauthCheck": False})
     assert code == 200
     assert report["connected"] is False
-    assert report["engineVersion"] == "1.1.0"
+    assert report["engineVersion"] == ENGINE_VERSION
     ids = {item["id"] for item in report["checks"]}
     assert {"local_mixed_port", "engine_health", "ssh_connection"} <= ids

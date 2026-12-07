@@ -13,7 +13,11 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 import pytest
 
-ENGINE_BIN = os.environ.get("SPB_ENGINE_BIN", "")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from spb_server import ENGINE_VERSION
+
+_RAW_ENGINE_BIN = os.environ.get("SPB_ENGINE_BIN", "")
+ENGINE_BIN = str(Path(_RAW_ENGINE_BIN).resolve()) if _RAW_ENGINE_BIN else ""
 pytestmark = pytest.mark.skipif(
     not ENGINE_BIN or not Path(ENGINE_BIN).is_file(),
     reason="Set SPB_ENGINE_BIN to a built spb-engine executable to run packaged tests",
@@ -54,7 +58,7 @@ def _spawn_packaged(token: str, cwd: Path | None = None, env_override: dict | No
     assert line, f"No handshake line; stderr={proc.stderr.read()}"
     hs = json.loads(line)
     assert hs["port"] > 0
-    assert hs["version"] == "1.1.0"
+    assert hs["version"] == ENGINE_VERSION
     return proc, hs
 
 
@@ -70,16 +74,16 @@ def test_packaged_handshake_auth_health_state_and_shutdown(tmp_path):
         code, health = _http_json(port, "/health", token)
         assert code == 200
         assert health["ok"] is True
-        assert health["version"] == "1.1.0"
+        assert health["version"] == ENGINE_VERSION
 
         code, state = _http_json(port, "/state", token)
         assert code == 200
         assert state["state"] == "disconnected"
-        assert state["engineVersion"] == "1.1.0"
+        assert state["engineVersion"] == ENGINE_VERSION
 
         code, diag = _http_json(port, "/diagnostics/run", token, {"includeOauthCheck": False})
         assert code == 200
-        assert diag["engineVersion"] == "1.1.0"
+        assert diag["engineVersion"] == ENGINE_VERSION
         assert any(c["id"] == "engine_health" and c["status"] == "pass" for c in diag["checks"])
 
         code, shut = _http_json(port, "/shutdown", token, {})

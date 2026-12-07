@@ -110,7 +110,7 @@ jobs:
       - name: Verify packaged macOS spb-engine sidecar (including 20 restarts)
         shell: bash
         env:
-          SPB_ENGINE_BIN: src-tauri/sidecar/spb-engine-${{ matrix.rust_target }}
+          SPB_ENGINE_BIN: ${{ github.workspace }}/src-tauri/sidecar/spb-engine-${{ matrix.rust_target }}
         run: |
           file "$SPB_ENGINE_BIN"
           lipo -archs "$SPB_ENGINE_BIN" | grep -q "${{ matrix.expected_arch }}"
@@ -128,7 +128,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APP_ENGINE="target/${{ matrix.rust_target }}/release/bundle/macos/VergeBridge.app/Contents/MacOS/spb-engine"
+          APP_ENGINE="${{ github.workspace }}/target/${{ matrix.rust_target }}/release/bundle/macos/VergeBridge.app/Contents/MacOS/spb-engine"
           test -x "$APP_ENGINE"
           file "$APP_ENGINE"
           lipo -archs "$APP_ENGINE" | grep -q "${{ matrix.expected_arch }}"
@@ -230,7 +230,7 @@ jobs:
       - name: Verify packaged Windows spb-engine sidecar (including 20 restarts)
         shell: pwsh
         env:
-          SPB_ENGINE_BIN: src-tauri\sidecar\spb-engine-x86_64-pc-windows-msvc.exe
+          SPB_ENGINE_BIN: ${{ github.workspace }}\src-tauri\sidecar\spb-engine-x86_64-pc-windows-msvc.exe
         run: python -m pytest -v spb-engine/tests/test_packaged_engine.py
 
       - name: Build signed VergeBridge Windows NSIS installer
