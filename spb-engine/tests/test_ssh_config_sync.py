@@ -69,6 +69,38 @@ def _wait_idle(call, timeout=3.0):
     pytest.fail("Engine did not become idle in time")
 
 
+def test_parse_ssh_config_never_calls_blocking_getfqdn(tmp_path, monkeypatch):
+    """Regression: Paramiko's default _tokenize evaluates str(LazyFqdn) -> socket.getfqdn(),
+    which can stall 75s per host on macOS without reverse DNS."""
+    import socket as stdlib_socket
+    import paramiko.config as paramiko_config
+
+    def forbidden_getfqdn(*_args, **_kwargs):
+        raise AssertionError("parse_ssh_config must never call blocking socket.getfqdn()")
+
+    monkeypatch.setattr(stdlib_socket, "getfqdn", forbidden_getfqdn)
+    monkeypatch.setattr(paramiko_config.socket, "getfqdn", forbidden_getfqdn)
+
+    ssh_dir = tmp_path / "ssh"
+    key = _make_key(ssh_dir / "id_ed25519")
+    cfg = ssh_dir / "config"
+    cfg.write_text(
+        f"Host mac-test\n"
+        f"  HostName 10.50.0.1\n"
+        f"  User dev\n"
+        f"  Port 2222\n"
+        f"  IdentityFile {key}\n"
+        f"  IdentityFile ~/.ssh/id_%r_%h\n",
+        encoding="utf-8",
+    )
+
+    parsed = parse_ssh_config(cfg)
+    assert parsed.error is None
+    entry = parsed.hosts["mac-test"]
+    assert entry.effective_key_path == str(key)
+    assert any("id_dev_10.50.0.1" in item for item in entry.identity_files)
+
+
 def test_parse_ssh_config_include_wildcards_multi_identity_and_safety(tmp_path):
     ssh_dir = tmp_path / "ssh"
     conf_d = ssh_dir / "conf.d"

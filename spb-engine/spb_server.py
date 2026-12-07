@@ -34,7 +34,7 @@ from ssh_config_sync import (
     inspect_key_path,
 )
 
-ENGINE_VERSION = "1.2.0"
+ENGINE_VERSION = "1.2.1"
 PROTOCOL_VERSION = 2
 
 
