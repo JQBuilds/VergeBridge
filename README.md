@@ -95,7 +95,7 @@ VergeBridge 的所有远程配置均位于当前 SSH 用户主目录（`~/.bashr
 
 ### 启用 `IdentitiesOnly yes` 且使用加密私钥（macOS Keychain / SSH Agent）时，为什么不再需要重复输入口令？
 
-从 `v1.2.2` 起，VergeBridge 严格遵循 OpenSSH 的 `IdentitiesOnly` 语义：在不解密私钥文件的前提下直接提取配置 `IdentityFile` 对应的公钥，按加密公钥字节精准匹配本地 SSH Agent 中已加载的身份（在 macOS 上兼容 `ssh-add --apple-use-keychain ~/.ssh/id_ed25519` 以及 GUI 启动场景下的 `launchctl getenv SSH_AUTH_SOCK`）。只要匹配身份已在 SSH Agent 中就绪，密钥口令框留空即可完成首次连接、断开重连、网络异常自动重连与重启应用后的连接，且绝不向服务器尝试未授权的其他 Agent 密钥。若 Mac 重启后 Agent 尚未重新加载密钥，界面会明确提示并提供一键复制 `ssh-add` 命令与「刷新 Agent」按钮。
+从 `v1.2.3` 起，VergeBridge 严格遵循 OpenSSH 的 `IdentitiesOnly` 语义：在不解密私钥文件的前提下直接提取配置 `IdentityFile` 对应的公钥，按加密公钥字节精准匹配本地 SSH Agent 中已加载的身份（在 macOS 上兼容 `ssh-add --apple-use-keychain ~/.ssh/id_ed25519` 以及 GUI 启动场景下的 `launchctl getenv SSH_AUTH_SOCK`）。只要匹配身份已在 SSH Agent 中就绪，密钥口令框留空即可完成首次连接、断开重连、网络异常自动重连与重启应用后的连接，且绝不向服务器尝试未授权的其他 Agent 密钥。若 Mac 重启后 Agent 尚未重新加载密钥，界面会明确提示并提供一键复制 `ssh-add` 命令与「刷新 Agent」按钮。
 
 ### 修改 `~/.ssh/config` 私钥路径后，如何同步到 VergeBridge？
 

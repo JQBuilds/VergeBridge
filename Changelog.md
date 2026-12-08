@@ -19,7 +19,7 @@
        scripts-workflow/group_platforms.sh regroups, --check verifies
      HTML comments are stripped by the update dialog's sanitizer and hidden on
      GitHub, so they never reach users. -->
-## v1.2.2
+## v1.2.3
 
 <details>
 <summary><strong> 🐞 修复问题 </strong></summary>
