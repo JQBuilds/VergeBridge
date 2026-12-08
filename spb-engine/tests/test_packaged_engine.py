@@ -4,6 +4,7 @@ Set SPB_ENGINE_BIN to the built spb-engine executable path to run these tests.
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -15,6 +16,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from spb_server import ENGINE_VERSION
+from test_ssh_agent_auth import _LocalSshServer, _generate_ed25519
 
 _RAW_ENGINE_BIN = os.environ.get("SPB_ENGINE_BIN", "")
 ENGINE_BIN = str(Path(_RAW_ENGINE_BIN).resolve()) if _RAW_ENGINE_BIN else ""
@@ -142,3 +144,152 @@ def test_packaged_launch_from_root_and_minimal_env():
         if proc.poll() is None:
             proc.kill()
             proc.wait(timeout=5)
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or not shutil.which("ssh-agent") or not shutil.which("ssh-add"),
+    reason="Real ssh-agent packaged engine test runs on macOS and Linux runners",
+)
+def test_packaged_ssh_agent_identities_only_encrypted_ed25519(tmp_path):
+    """Verify the ACTUAL packaged spb-engine binary authenticates using real ssh-agent + encrypted ED25519 + IdentitiesOnly=yes."""
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    good_path, _good_pkey, good_blob = _generate_ed25519(
+        fake_home / ".ssh" / "id_ed25519",
+        passphrase=b"packaged-secret-1",
+    )
+    bad_path, _bad_pkey, bad_blob = _generate_ed25519(
+        fake_home / ".ssh" / "id_ed25519_unauth",
+        passphrase=b"packaged-secret-2",
+    )
+
+    sock_path = tmp_path / "agent.sock"
+    agent_proc = subprocess.Popen(
+        ["ssh-agent", "-D", "-a", str(sock_path)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(50):
+            if sock_path.exists():
+                break
+            time.sleep(0.05)
+        assert sock_path.exists(), "Temporary ssh-agent did not create socket"
+
+        askpass = tmp_path / "askpass.sh"
+        askpass.write_text("#!/bin/sh\nprintf '%s\\n' \"$TEST_KEY_PASS\"\n", encoding="utf-8")
+        os.chmod(askpass, 0o700)
+
+        for key_file, pwd in ((bad_path, "packaged-secret-2"), (good_path, "packaged-secret-1")):
+            env = os.environ | {
+                "SSH_AUTH_SOCK": str(sock_path),
+                "SSH_ASKPASS": str(askpass),
+                "SSH_ASKPASS_REQUIRE": "force",
+                "DISPLAY": ":0",
+                "TEST_KEY_PASS": pwd,
+            }
+            res = subprocess.run(
+                ["ssh-add", str(key_file)],
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            assert res.returncode == 0, f"ssh-add failed: {res.stderr}"
+
+        def _wait_connect(port: int, token: str):
+            deadline = time.monotonic() + 12.0
+            while time.monotonic() < deadline:
+                code, st = _http_json(port, "/state", token)
+                assert code == 200
+                if st.get("pendingHostKey"):
+                    req_id = st["pendingHostKey"]["requestId"]
+                    assert _http_json(port, "/hostkey/respond", token, {"requestId": req_id, "accept": True})[0] == 200
+                if st["activity"] is None and st["state"] in ("connected", "disconnected"):
+                    return st
+                time.sleep(0.05)
+            pytest.fail("Packaged engine did not finish connect in time")
+
+        with _LocalSshServer(tmp_path, allowed_blobs={good_blob}) as srv:
+            env = dict(os.environ)
+            env["HOME"] = str(fake_home)
+            env["XDG_CONFIG_HOME"] = str(fake_home / ".config")
+            env["SSH_AUTH_SOCK"] = str(sock_path)
+
+            # First run: save profile, connect with empty passphrase, disconnect, reconnect!
+            token1 = "packaged-agent-token-1"
+            proc1, hs1 = _spawn_packaged(token1, cwd=tmp_path, env_override=env)
+            try:
+                port = hs1["port"]
+                code, saved = _http_json(
+                    port,
+                    "/profiles/save",
+                    token1,
+                    {
+                        "profile": {
+                            "name": "mac-agent-srv",
+                            "host": "127.0.0.1",
+                            "port": srv.port,
+                            "username": "testuser",
+                            "auth": "SSH 密钥 / Agent",
+                            "key_path": str(good_path),
+                            "identity_files": [str(good_path)],
+                            "identities_only": True,
+                            "config_source": "ssh_config",
+                            "ssh_host_alias": "mac-agent-srv",
+                        }
+                    },
+                )
+                assert code == 200
+                profile_id = saved["profile"]["id"]
+
+                # Connect #1 (empty secret)
+                assert _http_json(port, "/connect", token1, {"profileId": profile_id, "secret": ""})[0] == 200
+                st = _wait_connect(port, token1)
+                assert st["state"] == "connected", f"Connect #1 failed: {st.get('error')}"
+                assert good_blob in srv.offered_blobs
+                assert bad_blob not in srv.offered_blobs
+
+                # Disconnect & Connect #2 (empty secret)
+                assert _http_json(port, "/disconnect", token1, {})[0] == 200
+                st_disc = _wait_connect(port, token1)
+                assert st_disc["state"] == "disconnected"
+
+                assert _http_json(port, "/connect", token1, {"profileId": profile_id, "secret": ""})[0] == 200
+                st2 = _wait_connect(port, token1)
+                assert st2["state"] == "connected", f"Connect #2 failed: {st2.get('error')}"
+                assert bad_blob not in srv.offered_blobs
+
+                assert _http_json(port, "/shutdown", token1, {})[0] == 200
+                assert proc1.wait(timeout=10) == 0
+            finally:
+                if proc1.poll() is None:
+                    proc1.kill()
+                    proc1.wait(timeout=5)
+
+            # Second run (Engine restart): reconnect with empty secret without re-confirming host key!
+            token2 = "packaged-agent-token-2"
+            proc2, hs2 = _spawn_packaged(token2, cwd=tmp_path, env_override=env)
+            try:
+                port2 = hs2["port"]
+                code, st_init = _http_json(port2, "/state", token2)
+                assert code == 200
+                reloaded_id = st_init["profiles"][0]["id"]
+                assert st_init["profileSyncStatuses"][reloaded_id]["authStatus"]["status"] == "agent_matched"
+                assert _http_json(port2, "/connect", token2, {"profileId": reloaded_id, "secret": ""})[0] == 200
+                st3 = _wait_connect(port2, token2)
+                assert st3["state"] == "connected", f"Connect after restart failed: {st3.get('error')}"
+                assert bad_blob not in srv.offered_blobs
+                assert _http_json(port2, "/shutdown", token2, {})[0] == 200
+                assert proc2.wait(timeout=10) == 0
+            finally:
+                if proc2.poll() is None:
+                    proc2.kill()
+                    proc2.wait(timeout=5)
+    finally:
+        agent_proc.terminate()
+        try:
+            agent_proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            agent_proc.kill()

@@ -132,7 +132,7 @@ jobs:
           test -x "$APP_ENGINE"
           file "$APP_ENGINE"
           lipo -archs "$APP_ENGINE" | grep -q "${{ matrix.expected_arch }}"
-          SPB_ENGINE_BIN="$APP_ENGINE" pytest -v spb-engine/tests/test_packaged_engine.py -k "handshake"
+          SPB_ENGINE_BIN="$APP_ENGINE" pytest -v spb-engine/tests/test_packaged_engine.py -k "handshake or ssh_agent"
 
       - name: Stage macOS release assets
         shell: bash

@@ -851,6 +851,38 @@ impl Endpoint {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn resolve_macos_ssh_auth_sock() -> Option<String> {
+    use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
+
+    if let Ok(existing) = env::var("SSH_AUTH_SOCK")
+        && !existing.trim().is_empty()
+    {
+        return None;
+    }
+    let output = Command::new("/bin/launchctl")
+        .args(["getenv", "SSH_AUTH_SOCK"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let candidate = String::from_utf8(output.stdout).ok()?.trim().to_owned();
+    if candidate.is_empty() {
+        return None;
+    }
+    let metadata = fs::metadata(&candidate).ok()?;
+    if !metadata.file_type().is_socket() {
+        return None;
+    }
+    // Never connect to another user's SSH Agent socket.
+    let current_uid = unsafe { libc::geteuid() };
+    if metadata.uid() != current_uid {
+        return None;
+    }
+    Some(candidate)
+}
+
 impl EngineProcess {
     async fn spawn_with_config(
         config: &ManagerConfig,
@@ -884,6 +916,10 @@ impl EngineProcess {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        #[cfg(target_os = "macos")]
+        if let Some(sock) = resolve_macos_ssh_auth_sock() {
+            command.env("SSH_AUTH_SOCK", sock);
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt as _;

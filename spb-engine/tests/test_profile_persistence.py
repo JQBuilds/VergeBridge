@@ -260,9 +260,10 @@ def test_empty_key_path_enables_ssh_agent_mode(api, tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="stop-after-capture"):
         bridge._open_connection()
 
-    assert captured["key_filename"] is None
-    assert captured["allow_agent"] is True
-    assert captured["look_for_keys"] is True
+    strategy = captured["auth_strategy"]
+    assert strategy.identities_only is False
+    assert strategy.configured_key_paths == []
+    assert strategy.auth_mode == "SSH 密钥 / Agent"
 
 
 def test_last_selected_profile_persists_and_cleans_up_on_delete(api, tmp_path):

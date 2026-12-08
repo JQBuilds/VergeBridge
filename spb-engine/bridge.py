@@ -26,6 +26,7 @@ from ide_integration import (
 )
 from routing import DEFAULT_DIRECT_DOMAINS, normalize_domains
 from shell_rc import END, START, inspect_bashrc, plan_bashrc_removal, plan_bashrc_update
+from ssh_auth import VergeAuthStrategy, collect_profile_key_paths, open_ssh_agent
 from ssh_config_sync import (
     SSH_MANAGED_FIELDS,
     diff_profile_vs_entry,
@@ -416,31 +417,39 @@ class Bridge:
         client.load_host_keys(str(known_hosts))
         client.set_missing_host_key_policy(paramiko.RejectPolicy() if self.reconnecting
                                            else ConfirmHostKey(self.confirm_host))
-        is_key = profile.auth == "SSH 密钥 / Agent"
-        key_candidates: list[str] = []
-        if is_key:
-            seen_keys: set[str] = set()
-            for raw_key in [profile.key_path, *(profile.identity_files or [])]:
-                if not raw_key:
-                    continue
-                info = inspect_key_path(raw_key)
-                if info["status"] == "valid" and info["expandedPath"] not in seen_keys:
-                    seen_keys.add(info["expandedPath"])
-                    key_candidates.append(info["expandedPath"])
-        identities_only = bool(is_key and profile.identities_only and key_candidates)
-        allow_agent = is_key and not identities_only
-        look_for_keys = is_key and not identities_only
+        configured_key_paths = collect_profile_key_paths(profile) if profile.auth == "SSH 密钥 / Agent" else []
         self.emit("log", f"正在连接 {profile.username}@{profile.host}:{profile.port}…")
+        agent_session = open_ssh_agent() if profile.auth == "SSH 密钥 / Agent" else None
         try:
-            client.connect(hostname=profile.host, port=profile.port, username=profile.username,
-                           password=secret if not is_key else None,
-                           passphrase=secret or None if is_key else None,
-                           key_filename=key_candidates if key_candidates else None,
-                           allow_agent=allow_agent, look_for_keys=look_for_keys,
-                           timeout=12, banner_timeout=12, auth_timeout=20,
-                           channel_timeout=15, transport_factory=tuned_transport)
+            if agent_session is None:
+                from ssh_auth import AgentSession
+                agent_session = AgentSession(available=False, source="unused", keys=[])
+            strategy = VergeAuthStrategy(
+                username=profile.username,
+                auth_mode=profile.auth,
+                secret=secret,
+                configured_key_paths=configured_key_paths,
+                identities_only=bool(profile.identities_only),
+                agent_session=agent_session,
+                log_cb=lambda msg: self.emit("log", msg),
+            )
+            client.connect(
+                hostname=profile.host,
+                port=profile.port,
+                username=profile.username,
+                auth_strategy=strategy,
+                timeout=12,
+                banner_timeout=12,
+                auth_timeout=20,
+                channel_timeout=15,
+                transport_factory=tuned_transport,
+            )
             if self.stop.is_set():
                 raise RuntimeError("连接已取消")
+            if strategy.used_method == "agent_matched":
+                self.emit("log", "已通过 SSH Agent 匹配身份完成认证（无需私钥口令）。")
+            elif strategy.used_method == "agent_unmatched":
+                self.emit("log", "已通过 SSH Agent 完成认证。")
             client.get_transport().set_keepalive(10)
             self.command('[ "$(uname -s)" = Linux ] || { echo "This tool requires Linux" >&2; exit 1; }; command -v bash >/dev/null')
             # Resolve home without assuming /home/<username>.
@@ -452,6 +461,9 @@ class Bridge:
             client.close()
             self.client = None
             raise
+        finally:
+            if agent_session is not None:
+                agent_session.close()
 
     def _read_sftp_bounded(self, sftp, path: str, limit: int = 2_000_000) -> tuple[bytes, int | None]:
         try:

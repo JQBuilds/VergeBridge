@@ -24,6 +24,7 @@ from bridge import (
 )
 from diagnostics import run_diagnostics
 from mirrors import RemoteMirrors
+from ssh_auth import SshAgentCache, inspect_profile_auth_status
 from ssh_config_sync import (
     SSH_MANAGED_FIELDS,
     SshConfigCache,
@@ -34,7 +35,7 @@ from ssh_config_sync import (
     inspect_key_path,
 )
 
-ENGINE_VERSION = "1.2.1"
+ENGINE_VERSION = "1.2.2"
 PROTOCOL_VERSION = 2
 
 
@@ -60,6 +61,7 @@ class Engine:
         self.store = ProfileStore(directory)
         self.settings_path = directory / "reverse-proxy-settings.json"
         self.ssh_config_cache = SshConfigCache()
+        self.agent_cache = SshAgentCache(ttl_sec=2.0)
         self.default_ssh_config_path = Path.home() / ".ssh" / "config"
         self.logs = deque(maxlen=350)
         self.history = deque(maxlen=30)
@@ -125,27 +127,41 @@ class Engine:
                 except OSError:
                     pass
 
-    def _profile_sync_statuses(self) -> dict[str, dict]:
-        return {
-            profile.id: compute_profile_sync_status(
+    def _profile_sync_statuses(self, agent_info=None) -> dict[str, dict]:
+        info = agent_info if agent_info is not None else self.agent_cache.get()
+        statuses: dict[str, dict] = {}
+        for profile in self.profiles:
+            entry = compute_profile_sync_status(
                 profile, self.ssh_config_cache, self.default_ssh_config_path
             )
-            for profile in self.profiles
-        }
+            entry["authStatus"] = inspect_profile_auth_status(profile, info)
+            statuses[profile.id] = entry
+        return statuses
 
     def snapshot(self):
+        agent_info = self.agent_cache.get()
         with self.lock:
             ssh_paths = default_ssh_paths()
             return dict(
                 self.status,
                 profiles=[asdict(profile) for profile in self.profiles],
-                profileSyncStatuses=self._profile_sync_statuses(),
+                profileSyncStatuses=self._profile_sync_statuses(agent_info),
+                sshAgent=agent_info.to_public_dict(),
                 defaultSshDir=ssh_paths["defaultSshDir"],
                 defaultSshConfigPath=ssh_paths["defaultSshConfigPath"],
                 globalSettings=self.settings,
                 history30s=list(self.history),
                 logs=list(self.logs),
             )
+
+    def refresh_ssh_agent(self, _):
+        self.agent_cache.invalidate()
+        agent_info = self.agent_cache.get(force=True)
+        with self.lock:
+            return {
+                "sshAgent": agent_info.to_public_dict(),
+                "profileSyncStatuses": self._profile_sync_statuses(agent_info),
+            }
 
     def emit(self, event, value):
         # Bridge can call back while holding its lock. Never acquire it from here.
@@ -723,6 +739,7 @@ class Engine:
                                     f"连接前已自动从 SSH Config 同步 {profile.ssh_host_alias}（{fields_changed}）。",
                                 )
 
+            self.agent_cache.invalidate()
             profile = profile.validate()
             return self.action("connect", lambda: self.bridge.connect(profile, secret), profile=profile)
 
@@ -847,6 +864,7 @@ class Server(ThreadingHTTPServer):
             "/profiles/import": engine.import_profiles,
             "/ssh-config/refresh": engine.refresh_ssh_config,
             "/ssh-config/sync": engine.sync_ssh_config,
+            "/ssh-agent/refresh": engine.refresh_ssh_agent,
             "/settings": engine.update_settings,
             "/connect": engine.connect,
             "/probe-local": engine.probe_local,
