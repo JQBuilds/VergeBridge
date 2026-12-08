@@ -8,6 +8,7 @@ import stat
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -586,54 +587,60 @@ def test_real_ssh_agent_encrypted_ed25519_identities_only(tmp_path, monkeypatch)
     good_path, _good_pkey, good_blob = _generate_ed25519(tmp_path / "id_ed25519_real", passphrase=b"real-pass-42")
     bad_path, _bad_pkey, bad_blob = _generate_ed25519(tmp_path / "id_ed25519_unauth", passphrase=b"other-pass-42")
 
-    sock_path = tmp_path / "agent.sock"
-    agent_proc = subprocess.Popen(
-        ["ssh-agent", "-D", "-a", str(sock_path)],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    try:
-        for _ in range(50):
-            if sock_path.exists():
-                break
-            time.sleep(0.05)
-        assert sock_path.exists(), "Temporary ssh-agent did not create socket"
-
-        askpass = tmp_path / "askpass.sh"
-        askpass.write_text("#!/bin/sh\nprintf '%s\\n' \"$TEST_KEY_PASS\"\n", encoding="utf-8")
-        os.chmod(askpass, 0o700)
-
-        for key_file, pwd in ((bad_path, "other-pass-42"), (good_path, "real-pass-42")):
-            env = os.environ | {
-                "SSH_AUTH_SOCK": str(sock_path),
-                "SSH_ASKPASS": str(askpass),
-                "SSH_ASKPASS_REQUIRE": "force",
-                "DISPLAY": ":0",
-                "TEST_KEY_PASS": pwd,
-            }
-            res = subprocess.run(
-                ["ssh-add", str(key_file)],
-                env=env,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
-            assert res.returncode == 0, f"ssh-add failed: {res.stderr}"
-
-        monkeypatch.setenv("SSH_AUTH_SOCK", str(sock_path))
-
-        with _LocalSshServer(tmp_path, allowed_blobs={good_blob}) as srv:
-            bridge = Bridge(lambda *_: None, lambda *_: True, tmp_path)
-            profile = _make_profile(srv.port, key_path=str(good_path), identities_only=True)
-            bridge.connect(profile, "")
-            assert bridge.connected
-            assert good_blob in srv.offered_blobs
-            assert bad_blob not in srv.offered_blobs
-            bridge.disconnect()
-    finally:
-        agent_proc.terminate()
+    # macOS/BSD limits AF_UNIX sun_path to 104 bytes; pytest's tmp_path under
+    # /private/var/folders/... exceeds that limit, so place the socket in /tmp.
+    with tempfile.TemporaryDirectory(dir="/tmp", prefix="spb-ag-") as sock_dir:
+        sock_path = Path(sock_dir) / "a.sock"
+        agent_proc = subprocess.Popen(
+            ["ssh-agent", "-D", "-a", str(sock_path)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
         try:
-            agent_proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            agent_proc.kill()
+            for _ in range(50):
+                if sock_path.exists():
+                    break
+                if agent_proc.poll() is not None:
+                    break
+                time.sleep(0.05)
+            assert sock_path.exists(), f"Temporary ssh-agent did not create socket (rc={agent_proc.poll()}, stderr={agent_proc.stderr.read() if agent_proc.poll() is not None else ''})"
+
+            askpass = tmp_path / "askpass.sh"
+            askpass.write_text("#!/bin/sh\nprintf '%s\\n' \"$TEST_KEY_PASS\"\n", encoding="utf-8")
+            os.chmod(askpass, 0o700)
+
+            for key_file, pwd in ((bad_path, "other-pass-42"), (good_path, "real-pass-42")):
+                env = os.environ | {
+                    "SSH_AUTH_SOCK": str(sock_path),
+                    "SSH_ASKPASS": str(askpass),
+                    "SSH_ASKPASS_REQUIRE": "force",
+                    "DISPLAY": ":0",
+                    "TEST_KEY_PASS": pwd,
+                }
+                res = subprocess.run(
+                    ["ssh-add", str(key_file)],
+                    env=env,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                assert res.returncode == 0, f"ssh-add failed: {res.stderr}"
+
+            monkeypatch.setenv("SSH_AUTH_SOCK", str(sock_path))
+
+            with _LocalSshServer(tmp_path, allowed_blobs={good_blob}) as srv:
+                bridge = Bridge(lambda *_: None, lambda *_: True, tmp_path)
+                profile = _make_profile(srv.port, key_path=str(good_path), identities_only=True)
+                bridge.connect(profile, "")
+                assert bridge.connected
+                assert good_blob in srv.offered_blobs
+                assert bad_blob not in srv.offered_blobs
+                bridge.disconnect()
+        finally:
+            agent_proc.terminate()
+            try:
+                agent_proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                agent_proc.kill()

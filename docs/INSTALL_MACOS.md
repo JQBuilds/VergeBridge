@@ -62,7 +62,7 @@ VergeBridge 的反代引擎 (`spb-engine`) 与独立版 SSH Proxy Bridge 共享�
 1. 启动 VergeBridge 后，在左侧导航栏点击 **反向代理（Reverse Proxy）**。
 2. 点击 **导入配置** 从 `~/.ssh/config` 导入远程服务器（默认开启 **跟随 SSH Config** 模式，支持 `Include`、通配符与多 `IdentityFile`），或点击 **新建配置** 手动填写。
    - 重新选择 SSH 私钥后会自动校验并立即持久化保存，重启应用不再丢失；留空私钥路径即可自动使用 SSH Agent 或 `~/.ssh` 默认密钥。
-   - **SSH Agent 与 Apple Keychain 兼容（`v1.2.2+`）**：对于已配置 `IdentitiesOnly yes` 的加密私钥，使用 `ssh-add --apple-use-keychain ~/.ssh/id_ed25519` 加载至系统 SSH Agent 后，VergeBridge 会按公钥精准匹配该身份并免口令完成连接与重连（不会尝试其他未授权密钥）；若系统重启后 Agent 尚未加载密钥，可按界面提示运行 `ssh-add` 后点击 **刷新 Agent**。
+   - **SSH Agent 与 Apple Keychain 兼容（`v1.2.3+`）**：对于已配置 `IdentitiesOnly yes` 的加密私钥，使用 `ssh-add --apple-use-keychain ~/.ssh/id_ed25519` 加载至系统 SSH Agent 后，VergeBridge 会按公钥精准匹配该身份并免口令完成连接与重连（不会尝试其他未授权密钥）；若系统重启后 Agent 尚未加载密钥，可按界面提示运行 `ssh-add` 后点击 **刷新 Agent**。
    - 修改本地 `~/.ssh/config` 后，可点击工具栏 **同步 SSH Config** 查看差异并一键同步，或在连接前自动同步。
 3. 顶部三节点拓扑卡会实时显示：`远程服务器 -> 反向隧道 -> 本机代理` 状态与 1 秒级上传/下载速度。
 4. 在左侧 **设置（Settings） -> 反向代理设置** 中可：
