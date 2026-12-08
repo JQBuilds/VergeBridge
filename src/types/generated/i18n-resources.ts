@@ -1266,6 +1266,20 @@ export interface TranslationResources {
           saveAndConnect: string
           saveProfile: string
         }
+        authStatus: {
+          agentDefault: string
+          agentMatched: string
+          agentUnavailable: string
+          agentUnmatched: string
+          copyLoadCommand: string
+          keyUnencrypted: string
+          loadCommandCopied: string
+          passphraseOptionalPlaceholder: string
+          passphraseRequired: string
+          pubMismatch: string
+          refreshAgent: string
+          refreshed: string
+        }
         connection: {
           title: string
         }

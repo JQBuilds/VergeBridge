@@ -51,6 +51,7 @@ import {
   spbImportProfiles,
   spbPatchProfile,
   spbProbeLocal,
+  spbRefreshSshAgent,
   spbRefreshSshConfig,
   spbSaveProfile,
   spbSaveSettings,
@@ -158,6 +159,7 @@ function ProfileWorkspace({
   const { globalSettings, profiles, state, activity } = snapshot
   const syncStatuses = snapshot.profileSyncStatuses ?? {}
   const currentSyncStatus = profile ? syncStatuses[profile.id] : undefined
+  const currentAuthStatus = currentSyncStatus?.authStatus
   const pendingSyncCount = profiles.filter((item) => {
     const st = syncStatuses[item.id]
     return (
@@ -441,6 +443,11 @@ function ProfileWorkspace({
     await spbRefreshSshConfig()
     await refresh()
     showNotice.info(t('settings.reverseProxy.sshSync.refreshed'))
+  }
+  const refreshSshAgentNow = async () => {
+    await spbRefreshSshAgent()
+    await refresh()
+    showNotice.info(t('settings.reverseProxy.authStatus.refreshed'))
   }
   const syncPort = async () => {
     const port = await spbGetMixedPort()
@@ -1182,6 +1189,14 @@ function ProfileWorkspace({
                   type="password"
                   disabled={busy}
                   autoComplete="off"
+                  placeholder={
+                    draft.auth === KEY_AUTH &&
+                    currentAuthStatus?.passphraseOptional
+                      ? t(
+                          'settings.reverseProxy.authStatus.passphraseOptionalPlaceholder',
+                        )
+                      : undefined
+                  }
                   value={secret}
                   sx={softInputSx}
                   onChange={(event) => setSecret(event.target.value)}
@@ -1270,6 +1285,118 @@ function ProfileWorkspace({
                     {t('settings.reverseProxy.fields.sshAgentHint')}
                   </Typography>
                 )}
+
+                {profile &&
+                  currentAuthStatus &&
+                  currentAuthStatus.authMode === 'key' &&
+                  !keyStatusInvalid && (
+                    <Stack
+                      direction="row"
+                      spacing={0.75}
+                      sx={{
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        px: 1.25,
+                        py: 0.65,
+                        borderRadius: 1.5,
+                        bgcolor: surfaces.subtleBg,
+                        border: `1px solid ${surfaces.hairline}`,
+                      }}
+                    >
+                      <Stack
+                        direction="row"
+                        spacing={0.75}
+                        sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                      >
+                        <Chip
+                          size="small"
+                          color={
+                            currentAuthStatus.status === 'agent_matched' ||
+                            currentAuthStatus.status === 'agent_default'
+                              ? 'success'
+                              : currentAuthStatus.status === 'key_unencrypted'
+                                ? 'default'
+                                : 'warning'
+                          }
+                          variant="outlined"
+                          label={t(
+                            currentAuthStatus.status === 'agent_matched'
+                              ? 'settings.reverseProxy.authStatus.agentMatched'
+                              : currentAuthStatus.status === 'agent_default'
+                                ? 'settings.reverseProxy.authStatus.agentDefault'
+                                : currentAuthStatus.status === 'key_unencrypted'
+                                  ? 'settings.reverseProxy.authStatus.keyUnencrypted'
+                                  : currentAuthStatus.status ===
+                                      'agent_available_unmatched'
+                                    ? 'settings.reverseProxy.authStatus.agentUnmatched'
+                                    : currentAuthStatus.status ===
+                                        'agent_unavailable'
+                                      ? 'settings.reverseProxy.authStatus.agentUnavailable'
+                                      : 'settings.reverseProxy.authStatus.passphraseRequired',
+                            { count: currentAuthStatus.agentKeyCount },
+                          )}
+                          sx={{ height: 24, fontSize: '0.75rem' }}
+                        />
+                        {currentAuthStatus.identitiesOnly && (
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            label="IdentitiesOnly"
+                            sx={{ height: 22, fontSize: '0.72rem' }}
+                          />
+                        )}
+                        {currentAuthStatus.pubMismatch && (
+                          <Typography variant="caption" color="warning.main">
+                            {t('settings.reverseProxy.authStatus.pubMismatch')}
+                          </Typography>
+                        )}
+                      </Stack>
+                      <Stack direction="row" spacing={0.5}>
+                        {!currentAuthStatus.matchingIdentityLoaded &&
+                          currentAuthStatus.keyEncrypted === true &&
+                          currentAuthStatus.loadCommand && (
+                            <Button
+                              size="small"
+                              disabled={busy}
+                              onClick={() =>
+                                void run(async () => {
+                                  await writeText(
+                                    currentAuthStatus.loadCommand ?? '',
+                                  )
+                                  showNotice.success(
+                                    t(
+                                      'settings.reverseProxy.authStatus.loadCommandCopied',
+                                    ),
+                                  )
+                                }, false)
+                              }
+                              sx={{
+                                ...quietActionSx,
+                                py: 0.15,
+                                fontSize: '0.8125rem',
+                              }}
+                            >
+                              {t(
+                                'settings.reverseProxy.authStatus.copyLoadCommand',
+                              )}
+                            </Button>
+                          )}
+                        <Button
+                          size="small"
+                          disabled={blocked}
+                          onClick={() => void run(refreshSshAgentNow, false)}
+                          sx={{
+                            ...quietActionSx,
+                            py: 0.15,
+                            fontSize: '0.8125rem',
+                          }}
+                        >
+                          {t('settings.reverseProxy.authStatus.refreshAgent')}
+                        </Button>
+                      </Stack>
+                    </Stack>
+                  )}
 
                 {keyStatusInvalid && effectiveKeyStatus && (
                   <Alert severity="warning" sx={{ borderRadius: 1.5, py: 0.5 }}>

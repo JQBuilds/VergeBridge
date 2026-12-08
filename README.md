@@ -11,7 +11,7 @@
 - **完整继承 Clash Verge Rev 代理能力**：Mihomo 核心、节点测速与切换、规则/全局/直连模式、TUN 模式、系统代理、流量统计、Light / Dark 主题与多语言支持。
 - **内置「反向代理」侧边栏模块**：
   - 保留清晰的三节点拓扑状态栏（`远程服务器 -> 反向隧道 -> 本机代理`），支持实时上传/下载速度、累计流量与趋势图展示。
-  - 支持多服务器配置管理、一键导入与同步 `~/.ssh/config`（支持「跟随 SSH Config」与「手动配置」双模式、差异预览、手动覆盖保护及旧版配置安全迁移）、SSH 私钥自动持久化、SSH Agent 支持与首次连接 Host Key 指纹确认。
+  - 支持多服务器配置管理、一键导入与同步 `~/.ssh/config`（支持「跟随 SSH Config」与「手动配置」双模式、差异预览、手动覆盖保护及旧版配置安全迁移）、SSH 私钥自动持久化、**符合 OpenSSH 语义的 `IdentitiesOnly` + SSH Agent 公钥身份匹配**（兼容 macOS `ssh-add --apple-use-keychain` 加密私钥无口令连接与重连）与首次连接 Host Key 指纹确认。
   - **固定代理入口（常驻 Loopback Relay）**：远程常驻进程免重启即可无缝切换代理/直连状态，并自动将 `~/.bashrc` 同步入口安装/迁移至非交互式提前返回之前，让 VS Code / Codex / 新版 Antigravity Hub 远程后台进程可直接继承反向代理环境。
   - **IDE 代理继承检测与诊断中心**：独立显示 VS Code / Codex / 旧版 Antigravity / 新版 Antigravity Hub 的配置与进程环境继承状态，提供安全重启引导、端到端诊断、Google OAuth 网络可达性检查与脱敏诊断导出。
   - **高可靠反向代理引擎守护**：启动 `/health` 就绪探测、single-flight 并发去重、有界退避自恢复、优雅关闭进程组回收与脱敏持久化日志。
@@ -92,6 +92,10 @@ VergeBridge 的所有远程配置均位于当前 SSH 用户主目录（`~/.bashr
 ### Reverse Proxy 页面加载失败怎么办？
 
 页面顶部横幅会直接展示可读的错误原因与状态（不再出现 `[object Object]`），可依次点击 **重试**、**重启引擎**，或点击 **查看诊断 / 导出诊断** 查看脱敏引擎启动日志并排查原因。
+
+### 启用 `IdentitiesOnly yes` 且使用加密私钥（macOS Keychain / SSH Agent）时，为什么不再需要重复输入口令？
+
+从 `v1.2.2` 起，VergeBridge 严格遵循 OpenSSH 的 `IdentitiesOnly` 语义：在不解密私钥文件的前提下直接提取配置 `IdentityFile` 对应的公钥，按加密公钥字节精准匹配本地 SSH Agent 中已加载的身份（在 macOS 上兼容 `ssh-add --apple-use-keychain ~/.ssh/id_ed25519` 以及 GUI 启动场景下的 `launchctl getenv SSH_AUTH_SOCK`）。只要匹配身份已在 SSH Agent 中就绪，密钥口令框留空即可完成首次连接、断开重连、网络异常自动重连与重启应用后的连接，且绝不向服务器尝试未授权的其他 Agent 密钥。若 Mac 重启后 Agent 尚未重新加载密钥，界面会明确提示并提供一键复制 `ssh-add` 命令与「刷新 Agent」按钮。
 
 ### 修改 `~/.ssh/config` 私钥路径后，如何同步到 VergeBridge？
 

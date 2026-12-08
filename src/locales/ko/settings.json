@@ -122,6 +122,20 @@
       "syncProfile": "Sync Profile",
       "useAgent": "Use SSH Agent"
     },
+    "authStatus": {
+      "agentMatched": "SSH Agent: Matching identity loaded (no passphrase needed)",
+      "agentDefault": "SSH Agent authentication ({{count}} key(s) loaded)",
+      "keyUnencrypted": "Unencrypted key (no passphrase needed)",
+      "agentUnmatched": "No matching identity in SSH Agent · Passphrase required",
+      "agentUnavailable": "SSH Agent unavailable · Passphrase required",
+      "passphraseRequired": "Private key passphrase required",
+      "passphraseOptionalPlaceholder": "Optional (handled by SSH Agent)",
+      "pubMismatch": ".pub file does not match private key (matched via private key)",
+      "copyLoadCommand": "Copy ssh-add",
+      "loadCommandCopied": "ssh-add command copied to clipboard.",
+      "refreshAgent": "Refresh Agent",
+      "refreshed": "SSH Agent status refreshed."
+    },
     "sshSync": {
       "button": "Sync SSH Config",
       "title": "SSH Config Sync & Migration",

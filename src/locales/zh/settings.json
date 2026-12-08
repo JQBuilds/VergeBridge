@@ -122,6 +122,20 @@
       "syncProfile": "同步该配置",
       "useAgent": "使用 SSH Agent"
     },
+    "authStatus": {
+      "agentMatched": "SSH Agent：已加载匹配密钥（无需输入口令）",
+      "agentDefault": "SSH Agent 认证（已加载 {{count}} 个密钥）",
+      "keyUnencrypted": "未加密私钥（无需输入口令）",
+      "agentUnmatched": "SSH Agent 中无匹配密钥 · 需要输入私钥口令",
+      "agentUnavailable": "SSH Agent 不可用 · 需要输入私钥口令",
+      "passphraseRequired": "需要输入私钥口令",
+      "passphraseOptionalPlaceholder": "可留空（已由 SSH Agent 托管）",
+      "pubMismatch": ".pub 公钥与私钥不一致（已按私钥内置公钥匹配）",
+      "copyLoadCommand": "复制加载命令",
+      "loadCommandCopied": "已复制 ssh-add 加载命令。",
+      "refreshAgent": "刷新 Agent",
+      "refreshed": "已刷新 SSH Agent 状态。"
+    },
     "sshSync": {
       "button": "同步 SSH Config",
       "title": "SSH Config 同步与旧配置迁移",

@@ -6,6 +6,8 @@ import shlex
 import socket
 import time
 
+from ssh_auth import inspect_profile_auth_status
+
 
 def _item(check_id: str, status: str, summary: str, detail: str = "", remediation: str = "") -> dict:
     return {
@@ -115,6 +117,53 @@ def run_diagnostics(engine, *, include_oauth_check: bool = False) -> dict:
                 "local_mixed_port",
                 "skipped",
                 "No server profile configured yet.",
+            )
+        )
+
+    # 1b. SSH Agent & identity matching check (never exposes secrets or key bodies)
+    agent_info = engine.agent_cache.get(force=True)
+    if active_profile and active_profile.auth == "SSH 密钥 / Agent":
+        auth_status = inspect_profile_auth_status(active_profile, agent_info)
+        if auth_status["matchingIdentityLoaded"]:
+            checks.append(
+                _item(
+                    "ssh_agent",
+                    "pass",
+                    "SSH Agent is available with a matching identity loaded.",
+                    f"source={agent_info.source}, loadedKeys={agent_info.key_count}, identitiesOnly={auth_status['identitiesOnly']}, fingerprint={auth_status.get('matchedFingerprint') or 'default'}",
+                )
+            )
+        elif auth_status["status"] == "key_unencrypted":
+            checks.append(
+                _item(
+                    "ssh_agent",
+                    "pass",
+                    "Configured private key is unencrypted (SSH Agent not required).",
+                    f"agentAvailable={agent_info.available}, source={agent_info.source}",
+                )
+            )
+        else:
+            cmd = auth_status.get("loadCommand") or "ssh-add"
+            checks.append(
+                _item(
+                    "ssh_agent",
+                    "warn",
+                    "SSH Agent does not have a matching identity loaded for this profile."
+                    if agent_info.available
+                    else "SSH Agent is unavailable.",
+                    f"status={auth_status['status']}, source={agent_info.source}, loadedKeys={agent_info.key_count}, identitiesOnly={auth_status['identitiesOnly']}, error={agent_info.error or 'none'}",
+                    f"Run `{cmd}` to load the key into SSH Agent, or enter the passphrase when connecting.",
+                )
+            )
+    else:
+        checks.append(
+            _item(
+                "ssh_agent",
+                "pass" if agent_info.available else "skipped",
+                f"SSH Agent available ({agent_info.key_count} key(s))."
+                if agent_info.available
+                else "SSH Agent not active (not required for current profile).",
+                f"source={agent_info.source}",
             )
         )
 

@@ -19,6 +19,26 @@
        scripts-workflow/group_platforms.sh regroups, --check verifies
      HTML comments are stripped by the update dialog's sanitizer and hidden on
      GitHub, so they never reach users. -->
+## v1.2.2
+
+<details>
+<summary><strong> 🐞 修复问题 </strong></summary>
+
+- 修复启用 `IdentitiesOnly yes` 且使用加密私钥时错误禁用 SSH Agent，导致已在 Agent 中解锁的私钥仍报 `Private key file is encrypted` 且每次重连需重复输入口令的问题
+- 修复启用 `IdentitiesOnly yes` 但配置密钥路径为空或失效时意外放宽限制、扫描其他 Agent 或默认私钥的问题
+- 修复不同认证失败原因被笼统提示为私钥加密的问题，改为精确区分口令错误、服务器拒绝公钥、Agent 不可用、Agent 无匹配身份与 Host Key 验证失败
+- **🍎 macOS** 修复通过 Finder / Dock / LaunchServices 启动时子进程可能未继承 `SSH_AUTH_SOCK` 的问题，增加仅限当前用户的安全 `launchctl getenv SSH_AUTH_SOCK` 回退探测
+
+</details>
+
+<details>
+<summary><strong> ✨ 新增功能 </strong></summary>
+
+- 新增符合 OpenSSH 语义的 SSH Agent 公钥身份精确匹配机制：免解密提取 OpenSSH 加密私钥内置公钥（以及传统加密 PEM 的 `.pub` 回退），仅向服务器提供与配置 `IdentityFile` 匹配的 Agent 密钥，绝不尝试未授权身份
+- 新增「反向代理」服务器连接区的 SSH Agent 与认证状态指示条（展示匹配身份已加载、口令可选提示、一键复制 `ssh-add` 加载命令与「刷新 Agent」按钮），并在诊断中心新增 SSH Agent 检测项
+
+</details>
+
 ## v1.2.1
 
 <details>

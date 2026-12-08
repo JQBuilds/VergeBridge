@@ -64,6 +64,35 @@ interface ProfileSyncChange {
   overridden: boolean
 }
 
+interface SshAgentSummary {
+  available: boolean
+  keyCount: number
+  source: string
+  error: string | null
+}
+
+interface ProfileAuthStatus {
+  authMode: 'key' | 'password'
+  status:
+    | 'agent_matched'
+    | 'agent_available_unmatched'
+    | 'agent_unavailable'
+    | 'key_unencrypted'
+    | 'passphrase_required'
+    | 'key_missing'
+    | 'agent_default'
+    | 'password'
+  agentAvailable: boolean
+  agentKeyCount: number
+  matchingIdentityLoaded: boolean
+  matchedFingerprint: string | null
+  keyEncrypted: boolean | null
+  identitiesOnly: boolean
+  passphraseOptional: boolean
+  pubMismatch: boolean
+  loadCommand: string | null
+}
+
 export interface ProfileSyncStatus {
   profileId: string
   configSource: 'manual' | 'ssh_config'
@@ -79,6 +108,7 @@ export interface ProfileSyncStatus {
     | 'parse_error'
     | 'unsupported'
   keyStatus: KeyValidationResult
+  authStatus?: ProfileAuthStatus
   changes: ProfileSyncChange[]
   manualOverrides: string[]
   warnings: string[]
@@ -279,6 +309,7 @@ export interface ReverseProxySnapshot {
   pendingHostKey: PendingHostKey | null
   profiles: ReverseProxyProfile[]
   profileSyncStatuses?: Record<string, ProfileSyncStatus>
+  sshAgent?: SshAgentSummary
   defaultSshDir?: string
   defaultSshConfigPath?: string
   globalSettings: ReverseProxySettings
@@ -378,6 +409,12 @@ export const spbRefreshSshConfig = (path?: string) =>
     profileSyncStatuses: Record<string, ProfileSyncStatus>
     warnings: string[]
   }>('/ssh-config/refresh', path ? { path } : {})
+
+export const spbRefreshSshAgent = () =>
+  post<{
+    sshAgent: SshAgentSummary
+    profileSyncStatuses: Record<string, ProfileSyncStatus>
+  }>('/ssh-agent/refresh')
 
 export const spbSyncSshConfig = (payload: {
   profileId?: string
