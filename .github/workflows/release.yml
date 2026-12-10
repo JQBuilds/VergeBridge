@@ -145,15 +145,19 @@ jobs:
           DMG_SRC=$(find "$BUNDLE_DIR/dmg" -maxdepth 1 -name '*.dmg' | head -n 1)
           TAR_SRC=$(find "$BUNDLE_DIR/macos" -maxdepth 1 -name '*.app.tar.gz' | head -n 1)
           SIG_SRC=$(find "$BUNDLE_DIR/macos" -maxdepth 1 -name '*.app.tar.gz.sig' | head -n 1)
+          APP_DIR="$BUNDLE_DIR/macos/VergeBridge.app"
 
           VERSION="${{ steps.meta.outputs.version }}"
           DMG_NAME="VergeBridge_${VERSION}_${{ matrix.arch_label }}.dmg"
           TAR_NAME="VergeBridge_${VERSION}_${{ matrix.arch_label }}.app.tar.gz"
           SIG_NAME="VergeBridge_${VERSION}_${{ matrix.arch_label }}.app.tar.gz.sig"
+          ZIP_NAME="VergeBridge_${VERSION}_${{ matrix.arch_label }}.app.zip"
 
           cp "$DMG_SRC" "$OUT/$DMG_NAME"
           cp "$TAR_SRC" "$OUT/$TAR_NAME"
           cp "$SIG_SRC" "$OUT/$SIG_NAME"
+          test -d "$APP_DIR"
+          ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$OUT/$ZIP_NAME"
 
           cat > "$OUT/platform-entry.json" <<EOF
           {
@@ -304,7 +308,7 @@ jobs:
 
           mkdir -p upload
           shopt -s nullglob
-          for f in staged/macos-*/*.dmg staged/macos-*/*.app.tar.gz staged/macos-*/*.app.tar.gz.sig staged/windows-*/*.exe staged/windows-*/*.exe.sig; do
+          for f in staged/macos-*/*.dmg staged/macos-*/*.app.tar.gz staged/macos-*/*.app.tar.gz.sig staged/macos-*/*.app.zip staged/windows-*/*.exe staged/windows-*/*.exe.sig; do
             cp "$f" upload/
           done
 

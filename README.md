@@ -23,12 +23,35 @@
 
 ---
 
+## 高丢包 / 长 RTT 链路：VLESS mux 多路复用
+
+校园网、拥塞出口或跨境长 RTT 链路常会对“新建 TCP 连接”做高强度丢弃。VLESS + REALITY + Vision 默认让每个本地连接新建一条外层 TCP，丢包时就会表现为大量 EOF、连接超时或只有部分网页能打开。smux 多路复用把多条本地流复用到少量已建立的外层连接上，显著减少重复握手，在高丢包与长 RTT 链路上更稳定。
+
+VergeBridge 会为当前配置中每个 **`type: vless`、`tls: true`、带 `reality-opts` 且 `flow: xtls-rprx-vision`** 的节点自动派生一个同名 `-MUX` 节点：
+
+- 服务器地址与其余连接参数（UUID、REALITY 公钥、SNI、指纹等）保持不变，仅把端口改为 mux 入站端口并去掉 `flow`；
+- 自动附加 `smux: {enabled: true, protocol: smux, max-connections: 4, min-streams: 4, padding: false}`；
+- 派生节点会加入原节点所在的 `select` / `url-test` / `fallback` / `load-balance` 策略组候选，原节点、规则与已有选择顺序均保留；
+- 已存在的同名 `-MUX` 节点不会被覆盖，重复生成也不会重复添加；
+- mux 入站不可达只影响你手动选择该节点后的连接，不会影响原节点或配置生成。
+
+该功能**默认开启**，mux 端口默认 **8443**。可在 `verge.yaml` 中关闭或改端口：
+
+```yaml
+enable_vless_mux: true
+vless_mux_port: 8443
+```
+
+首次生成后，`-MUX` 节点会出现在策略组候选中；如需使用 mux，请在该策略组里选择它。VergeBridge 不会覆盖你已经保存的节点选择。修改配置或升级版本后，需要重新加载/切换一次配置让新节点生效。
+
+---
+
 ## 下载与安装
 
 前往 [GitHub Releases](https://github.com/JQBuilds/VergeBridge/releases/latest) 下载对应平台安装包：
 
 - **Windows (x64)**：`VergeBridge_<版本号>_x64-setup.exe`（NSIS 安装包，支持自定义安装路径如 `D:\Program Files\VergeBridge`）
-- **macOS (Apple Silicon / Intel)**：`VergeBridge_<版本号>_aarch64.dmg` / `VergeBridge_<版本号>_x64.dmg`
+- **macOS (Apple Silicon / Intel)**：`VergeBridge_<版本号>_aarch64.dmg` / `VergeBridge_<版本号>_x64.dmg`（也可下载对应 `.app.zip` 直接替换应用）
   - 详细安装与 Gatekeeper 放行步骤请阅读：[docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md)
 
 ---

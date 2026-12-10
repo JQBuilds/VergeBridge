@@ -19,6 +19,17 @@
        scripts-workflow/group_platforms.sh regroups, --check verifies
      HTML comments are stripped by the update dialog's sanitizer and hidden on
      GitHub, so they never reach users. -->
+## v1.2.4
+
+<details>
+<summary><strong> ✨ 新增功能 </strong></summary>
+
+- 新增 VLESS + REALITY + Vision 节点的 smux 多路复用自动派生：自动生成带 `-MUX` 后缀的候选节点，减少高丢包、长 RTT 链路上的重复 TCP 握手与 EOF
+- 新增 `enable_vless_mux` 与 `vless_mux_port` 配置项，默认开启、默认端口 8443，可随时关闭并恢复原节点行为
+- 新增策略组中的 `-MUX` 候选：原节点、规则与已保存的节点选择保持不变
+
+</details>
+
 ## v1.2.3
 
 <details>

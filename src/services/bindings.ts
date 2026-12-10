@@ -432,6 +432,10 @@ export type IVerge_Deserialize = {
   /**  代理页面自动滚动延迟（毫秒） */
   hover_jump_navigator_delay?: number | null
   enable_external_controller?: boolean | null
+  /**  Generate a smux variant for every VLESS+REALITY Vision node. */
+  enable_vless_mux?: boolean | null
+  /**  Port of the mux-capable VLESS inbound on the same server. */
+  vless_mux_port?: number | null
   tray_icon?: string | null
   verge_redir_port?: number | null
   verge_redir_enabled?: boolean | null
@@ -522,6 +526,10 @@ export type IVerge_Serialize = {
   /**  代理页面自动滚动延迟（毫秒） */
   hover_jump_navigator_delay: number | null
   enable_external_controller: boolean | null
+  /**  Generate a smux variant for every VLESS+REALITY Vision node. */
+  enable_vless_mux: boolean | null
+  /**  Port of the mux-capable VLESS inbound on the same server. */
+  vless_mux_port: number | null
   tray_icon?: string | null
   verge_redir_port?: number | null
   verge_redir_enabled?: boolean | null

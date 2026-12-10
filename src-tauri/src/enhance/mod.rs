@@ -5,6 +5,7 @@ mod merge;
 mod script;
 pub mod seq;
 mod tun;
+mod vless_mux;
 
 use self::{
     chain::{AsyncChainItemFrom as _, ChainItem, ChainType},
@@ -13,6 +14,7 @@ use self::{
     script::use_script,
     seq::{SeqMap, use_seq},
     tun::use_tun,
+    vless_mux::{DEFAULT_MUX_PORT, VlessMuxOptions, apply_vless_mux},
 };
 use crate::config::dns::{DnsOverrideState, dns_override_source};
 use crate::core::handle::Handle;
@@ -42,6 +44,8 @@ struct ConfigValues {
     enable_dns_settings: bool,
     dns_override_confirmation: Option<String>,
     enable_external_controller: bool,
+    enable_vless_mux: bool,
+    vless_mux_port: u16,
     #[cfg(not(target_os = "windows"))]
     redir_enabled: bool,
     #[cfg(target_os = "linux")]
@@ -122,9 +126,13 @@ async fn get_config_values(profile_uid: &str) -> ConfigValues {
         ref verge_socks_enabled,
         ref verge_http_enabled,
         ref enable_external_controller,
+        ref enable_vless_mux,
+        ref vless_mux_port,
         ..
     } = **verge_arc;
     let enable_external_controller = enable_external_controller.unwrap_or(false);
+    let enable_vless_mux = enable_vless_mux.unwrap_or(true);
+    let vless_mux_port = vless_mux_port.unwrap_or(DEFAULT_MUX_PORT);
     let dns_settings = verge_arc.dns_settings_for(profile_uid);
     let dns_override_confirmation = dns_settings.confirmation;
 
@@ -156,6 +164,8 @@ async fn get_config_values(profile_uid: &str) -> ConfigValues {
         enable_dns_settings,
         dns_override_confirmation,
         enable_external_controller,
+        enable_vless_mux,
+        vless_mux_port,
         #[cfg(not(target_os = "windows"))]
         redir_enabled,
         #[cfg(target_os = "linux")]
@@ -887,6 +897,8 @@ pub async fn enhance(
         enable_dns_settings,
         dns_override_confirmation,
         enable_external_controller,
+        enable_vless_mux,
+        vless_mux_port,
         #[cfg(not(target_os = "windows"))]
         redir_enabled,
         #[cfg(target_os = "linux")]
@@ -959,6 +971,7 @@ pub async fn enhance(
 
     notify_discarded_keys(authoritative.overridden(&authoritative, &authoritative.current(&config)));
     let config = authoritative.enforce(config);
+    let config = apply_vless_mux(config, VlessMuxOptions::new(enable_vless_mux, vless_mux_port));
     let config = ensure_lan_bind_address(config);
 
     let config = cleanup_proxy_groups(config);
