@@ -13,7 +13,7 @@ pub(super) struct VlessMuxOptions {
 }
 
 impl VlessMuxOptions {
-    pub(super) fn new(enabled: bool, port: u16) -> Self {
+    pub(super) const fn new(enabled: bool, port: u16) -> Self {
         Self {
             enabled,
             port: if port == 0 { DEFAULT_MUX_PORT } else { port },
