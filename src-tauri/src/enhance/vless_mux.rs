@@ -4,12 +4,20 @@ use std::collections::HashSet;
 
 /// Port of the second VLESS+REALITY inbound that accepts muxed streams.
 pub(super) const DEFAULT_MUX_PORT: u16 = 8443;
+/// Default number of outer connections a mux client may open.
+pub(super) const DEFAULT_MUX_MAX_CONNECTIONS: u8 = 8;
+/// Default number of existing streams before a new outer connection is opened.
+pub(super) const DEFAULT_MUX_MIN_STREAMS: u8 = 2;
+const MAX_CONNECTIONS_RANGE: std::ops::RangeInclusive<i64> = 1..=32;
+const MIN_STREAMS_RANGE: std::ops::RangeInclusive<i64> = 1..=64;
 const MUX_SUFFIX: &str = "-MUX";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct VlessMuxOptions {
     pub enabled: bool,
     pub port: u16,
+    pub max_connections: u8,
+    pub min_streams: u8,
 }
 
 impl VlessMuxOptions {
@@ -17,8 +25,65 @@ impl VlessMuxOptions {
         Self {
             enabled,
             port: if port == 0 { DEFAULT_MUX_PORT } else { port },
+            max_connections: DEFAULT_MUX_MAX_CONNECTIONS,
+            min_streams: DEFAULT_MUX_MIN_STREAMS,
         }
     }
+
+    /// Applies optional `verge.yaml` overrides, validating each value.
+    ///
+    /// Invalid individual values fall back to their default; an inconsistent
+    /// pair (`min_streams > max_connections`) falls back to the default pair.
+    /// Validation only logs, so it can never prevent config generation.
+    pub(super) fn with_streams(mut self, max_connections: Option<i64>, min_streams: Option<i64>) -> Self {
+        let (max_connections, min_streams) = resolve_stream_limits(max_connections, min_streams);
+        self.max_connections = max_connections;
+        self.min_streams = min_streams;
+        self
+    }
+}
+
+fn resolve_limit(value: Option<i64>, range: std::ops::RangeInclusive<i64>, default: u8, key: &str) -> u8 {
+    match value {
+        Some(value) if range.contains(&value) => value as u8,
+        Some(value) => {
+            logging!(
+                warn,
+                Type::Config,
+                "invalid {key}={value} in verge.yaml (expected {}-{}), falling back to {default}",
+                range.start(),
+                range.end()
+            );
+            default
+        }
+        None => default,
+    }
+}
+
+fn resolve_stream_limits(max_connections: Option<i64>, min_streams: Option<i64>) -> (u8, u8) {
+    let max_connections = resolve_limit(
+        max_connections,
+        MAX_CONNECTIONS_RANGE,
+        DEFAULT_MUX_MAX_CONNECTIONS,
+        "vless_mux_max_connections",
+    );
+    let min_streams = resolve_limit(
+        min_streams,
+        MIN_STREAMS_RANGE,
+        DEFAULT_MUX_MIN_STREAMS,
+        "vless_mux_min_streams",
+    );
+
+    if min_streams > max_connections {
+        logging!(
+            warn,
+            Type::Config,
+            "invalid VLESS mux limits in verge.yaml: vless_mux_min_streams={min_streams} > vless_mux_max_connections={max_connections}, falling back to {DEFAULT_MUX_MAX_CONNECTIONS}/{DEFAULT_MUX_MIN_STREAMS}"
+        );
+        return (DEFAULT_MUX_MAX_CONNECTIONS, DEFAULT_MUX_MIN_STREAMS);
+    }
+
+    (max_connections, min_streams)
 }
 
 /// Only a TLS+REALITY VLESS node using Vision is a mux candidate.
@@ -43,17 +108,17 @@ fn proxy_name(proxy: &Mapping) -> Option<&str> {
         .filter(|name| !name.trim().is_empty())
 }
 
-fn smux_options() -> Value {
+fn smux_options(options: VlessMuxOptions) -> Value {
     let mut smux = Mapping::new();
     smux.insert(Value::from("enabled"), Value::from(true));
     smux.insert(Value::from("protocol"), Value::from("smux"));
-    smux.insert(Value::from("max-connections"), Value::from(4));
-    smux.insert(Value::from("min-streams"), Value::from(4));
+    smux.insert(Value::from("max-connections"), Value::from(options.max_connections));
+    smux.insert(Value::from("min-streams"), Value::from(options.min_streams));
     smux.insert(Value::from("padding"), Value::from(false));
     Value::Mapping(smux)
 }
 
-fn derive_proxy(proxy: &Mapping, port: u16) -> Option<(&str, std::string::String, Value)> {
+fn derive_proxy(proxy: &Mapping, options: VlessMuxOptions) -> Option<(&str, std::string::String, Value)> {
     if !is_mux_source(proxy) {
         return None;
     }
@@ -67,8 +132,8 @@ fn derive_proxy(proxy: &Mapping, port: u16) -> Option<(&str, std::string::String
     let mut derived = proxy.clone();
     derived.remove("flow");
     derived.insert(Value::from("name"), Value::from(derived_name.as_str()));
-    derived.insert(Value::from("port"), Value::from(port));
-    derived.insert(Value::from("smux"), smux_options());
+    derived.insert(Value::from("port"), Value::from(options.port));
+    derived.insert(Value::from("smux"), smux_options(options));
 
     Some((source_name, derived_name, Value::Mapping(derived)))
 }
@@ -91,7 +156,10 @@ fn member_names(group: &Mapping) -> HashSet<&str> {
         .unwrap_or_default()
 }
 
-fn collect_derived(config: &Mapping, port: u16) -> Vec<(std::string::String, std::string::String, Value)> {
+fn collect_derived(
+    config: &Mapping,
+    options: VlessMuxOptions,
+) -> Vec<(std::string::String, std::string::String, Value)> {
     let Some(proxies) = config.get("proxies").and_then(Value::as_sequence) else {
         return Vec::new();
     };
@@ -110,7 +178,7 @@ fn collect_derived(config: &Mapping, port: u16) -> Vec<(std::string::String, std
         let Some(mapping) = proxy.as_mapping() else {
             continue;
         };
-        let Some((source_name, derived_name, value)) = derive_proxy(mapping, port) else {
+        let Some((source_name, derived_name, value)) = derive_proxy(mapping, options) else {
             continue;
         };
 
@@ -175,7 +243,7 @@ pub(super) fn apply_vless_mux(mut config: Mapping, options: VlessMuxOptions) -> 
         return config;
     }
 
-    let derived = collect_derived(&config, options.port);
+    let derived = collect_derived(&config, options);
     if derived.is_empty() {
         return config;
     }
@@ -190,9 +258,11 @@ pub(super) fn apply_vless_mux(mut config: Mapping, options: VlessMuxOptions) -> 
     logging!(
         debug,
         Type::Core,
-        "generated {} VLESS mux proxy candidate(s) on port {}",
+        "generated {} VLESS mux proxy candidate(s) on port {} (max-connections={}, min-streams={})",
         derived.len(),
-        options.port
+        options.port,
+        options.max_connections,
+        options.min_streams
     );
 
     config
@@ -201,7 +271,9 @@ pub(super) fn apply_vless_mux(mut config: Mapping, options: VlessMuxOptions) -> 
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, reason = "tests assert by panicking")]
 mod tests {
-    use super::{DEFAULT_MUX_PORT, VlessMuxOptions, apply_vless_mux};
+    use super::{
+        DEFAULT_MUX_MAX_CONNECTIONS, DEFAULT_MUX_MIN_STREAMS, DEFAULT_MUX_PORT, VlessMuxOptions, apply_vless_mux,
+    };
     use serde_yaml_ng::{Mapping, Value};
 
     const SAMPLE: &str = r#"
@@ -210,7 +282,7 @@ proxies:
     type: vless
     server: 203.0.113.10
     port: 443
-    uuid: 00000000-0000-4000-8000-000000000000
+    uuid: test-only-uuid
     network: tcp
     tls: true
     udp: true
@@ -224,7 +296,7 @@ proxies:
     type: vless
     server: 203.0.113.11
     port: 8443
-    uuid: 00000000-0000-4000-8000-000000000001
+    uuid: test-only-uuid-existing
     tls: true
     reality-opts:
       public-key: test-only-public-key
@@ -299,10 +371,86 @@ rules:
         assert!(!derived.contains_key("flow"));
         assert_eq!(derived["smux"]["enabled"], Value::from(true));
         assert_eq!(derived["smux"]["protocol"], Value::from("smux"));
-        assert_eq!(derived["smux"]["max-connections"], Value::from(4));
-        assert_eq!(derived["smux"]["min-streams"], Value::from(4));
+        assert_eq!(
+            derived["smux"]["max-connections"],
+            Value::from(DEFAULT_MUX_MAX_CONNECTIONS)
+        );
+        assert_eq!(derived["smux"]["min-streams"], Value::from(DEFAULT_MUX_MIN_STREAMS));
         assert_eq!(derived["smux"]["padding"], Value::from(false));
         assert_eq!(derived["uuid"], proxy(&config, "US-443")["uuid"]);
+    }
+
+    #[test]
+    fn the_default_mux_limits_are_eight_connections_and_two_streams() {
+        assert_eq!(DEFAULT_MUX_MAX_CONNECTIONS, 8);
+        assert_eq!(DEFAULT_MUX_MIN_STREAMS, 2);
+
+        let config = apply_vless_mux(sample(), VlessMuxOptions::new(true, DEFAULT_MUX_PORT));
+        assert_eq!(proxy(&config, "US-443-MUX")["smux"]["max-connections"], Value::from(8));
+        assert_eq!(proxy(&config, "US-443-MUX")["smux"]["min-streams"], Value::from(2));
+    }
+
+    #[test]
+    fn configured_mux_limits_are_applied() {
+        let options = VlessMuxOptions::new(true, DEFAULT_MUX_PORT).with_streams(Some(16), Some(1));
+        let config = apply_vless_mux(sample(), options);
+
+        assert_eq!(proxy(&config, "US-443-MUX")["smux"]["max-connections"], Value::from(16));
+        assert_eq!(proxy(&config, "US-443-MUX")["smux"]["min-streams"], Value::from(1));
+    }
+
+    #[test]
+    fn out_of_range_mux_limits_fall_back_individually() {
+        let cases = [
+            (Some(0), Some(0), (8, 2)),
+            (Some(33), Some(65), (8, 2)),
+            (Some(-1), Some(-1), (8, 2)),
+            (Some(32), Some(32), (32, 32)),
+            (Some(1), Some(1), (1, 1)),
+        ];
+
+        for (max, min, (expected_max, expected_min)) in cases {
+            let options = VlessMuxOptions::new(true, DEFAULT_MUX_PORT).with_streams(max, min);
+            assert_eq!(
+                (options.max_connections, options.min_streams),
+                (expected_max, expected_min),
+                "unexpected fallback for max={max:?}, min={min:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_smux_block_contains_only_the_expected_parameters() {
+        let config = apply_vless_mux(sample(), VlessMuxOptions::new(true, DEFAULT_MUX_PORT));
+        let smux = proxy(&config, "US-443-MUX")["smux"].as_mapping().expect("smux mapping");
+        let keys = smux
+            .keys()
+            .filter_map(Value::as_str)
+            .collect::<std::collections::BTreeSet<_>>();
+
+        assert_eq!(
+            keys,
+            ["enabled", "max-connections", "min-streams", "padding", "protocol"]
+                .into_iter()
+                .collect::<std::collections::BTreeSet<_>>()
+        );
+    }
+
+    #[test]
+    fn inconsistent_mux_limits_fall_back_to_the_default_pair() {
+        let options = VlessMuxOptions::new(true, DEFAULT_MUX_PORT).with_streams(Some(2), Some(8));
+
+        assert_eq!(options.max_connections, DEFAULT_MUX_MAX_CONNECTIONS);
+        assert_eq!(options.min_streams, DEFAULT_MUX_MIN_STREAMS);
+    }
+
+    #[test]
+    fn invalid_limits_still_generate_the_config() {
+        let options = VlessMuxOptions::new(true, DEFAULT_MUX_PORT).with_streams(Some(999), Some(0));
+        let config = apply_vless_mux(sample(), options);
+
+        assert_eq!(proxy(&config, "US-443-MUX")["smux"]["max-connections"], Value::from(8));
+        assert_eq!(proxy(&config, "US-443-MUX")["smux"]["min-streams"], Value::from(2));
     }
 
     #[test]

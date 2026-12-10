@@ -30,17 +30,23 @@
 VergeBridge 会为当前配置中每个 **`type: vless`、`tls: true`、带 `reality-opts` 且 `flow: xtls-rprx-vision`** 的节点自动派生一个同名 `-MUX` 节点：
 
 - 服务器地址与其余连接参数（UUID、REALITY 公钥、SNI、指纹等）保持不变，仅把端口改为 mux 入站端口并去掉 `flow`；
-- 自动附加 `smux: {enabled: true, protocol: smux, max-connections: 4, min-streams: 4, padding: false}`；
+- 自动附加 `smux: {enabled: true, protocol: smux, max-connections: 8, min-streams: 2, padding: false}`；
 - 派生节点会加入原节点所在的 `select` / `url-test` / `fallback` / `load-balance` 策略组候选，原节点、规则与已有选择顺序均保留；
 - 已存在的同名 `-MUX` 节点不会被覆盖，重复生成也不会重复添加；
 - mux 入站不可达只影响你手动选择该节点后的连接，不会影响原节点或配置生成。
 
-该功能**默认开启**，mux 端口默认 **8443**。可在 `verge.yaml` 中关闭或改端口：
+该功能**默认开启**，mux 端口默认 **8443**。可在 `verge.yaml` 中关闭、改端口，或调整 smux 并发参数：
 
 ```yaml
 enable_vless_mux: true
 vless_mux_port: 8443
+vless_mux_max_connections: 8 # 外层连接上限，范围 1-32
+vless_mux_min_streams: 2     # 已有多少条流后新建外层连接，范围 1-64，且须不大于 max_connections
 ```
+
+默认 `8/2` 让并发流更早分摊到多条外层 TCP 上，改善高丢包、长 RTT 链路的聚合吞吐；单流吞吐仍受 smux 每流窗口与 RTT 限制。若并发连接增多导致首次连接失败率上升，可改回更保守的 `4/4`。
+
+配置缺省时使用默认值；超出范围或 `min_streams > max_connections` 的非法值会记录警告并回退默认值，不会阻断配置生成。修改 `verge.yaml` 后重启 VergeBridge（或重新加载配置）即可让新的 `-MUX` 节点参数生效。
 
 首次生成后，`-MUX` 节点会出现在策略组候选中；如需使用 mux，请在该策略组里选择它。VergeBridge 不会覆盖你已经保存的节点选择。修改配置或升级版本后，需要重新加载/切换一次配置让新节点生效。
 

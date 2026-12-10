@@ -436,6 +436,10 @@ export type IVerge_Deserialize = {
   enable_vless_mux?: boolean | null
   /**  Port of the mux-capable VLESS inbound on the same server. */
   vless_mux_port?: number | null
+  /**  Maximum outer connections a VLESS mux client may open (1-32, default 8). */
+  vless_mux_max_connections?: number | null
+  /**  Streams required before a new outer connection is opened (1-64, default 2). */
+  vless_mux_min_streams?: number | null
   tray_icon?: string | null
   verge_redir_port?: number | null
   verge_redir_enabled?: boolean | null
@@ -530,6 +534,10 @@ export type IVerge_Serialize = {
   enable_vless_mux: boolean | null
   /**  Port of the mux-capable VLESS inbound on the same server. */
   vless_mux_port: number | null
+  /**  Maximum outer connections a VLESS mux client may open (1-32, default 8). */
+  vless_mux_max_connections: number | null
+  /**  Streams required before a new outer connection is opened (1-64, default 2). */
+  vless_mux_min_streams: number | null
   tray_icon?: string | null
   verge_redir_port?: number | null
   verge_redir_enabled?: boolean | null

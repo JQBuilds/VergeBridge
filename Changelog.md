@@ -19,6 +19,16 @@
        scripts-workflow/group_platforms.sh regroups, --check verifies
      HTML comments are stripped by the update dialog's sanitizer and hidden on
      GitHub, so they never reach users. -->
+## v1.2.5
+
+<details>
+<summary><strong> ✨ 新增功能 </strong></summary>
+
+- 新增 `vless_mux_max_connections`（默认 8，范围 1-32）与 `vless_mux_min_streams`（默认 2，范围 1-64）配置项，可调整 `-MUX` 节点的并发承载连接数
+- 优化 VLESS mux 默认参数为 8/2：并发流更早分摊到多条外层 TCP，改善高丢包、长 RTT 链路的聚合吞吐；非法值自动回退默认并记录警告
+
+</details>
+
 ## v1.2.4
 
 <details>

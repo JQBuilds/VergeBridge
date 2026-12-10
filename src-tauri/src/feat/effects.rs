@@ -98,6 +98,8 @@ verge_registry! {
     enable_builtin_enhanced => NoEffect;
     enable_vless_mux => [ClashConfig];
     vless_mux_port => [ClashConfig];
+    vless_mux_max_connections => [ClashConfig];
+    vless_mux_min_streams => [ClashConfig];
     proxy_layout_column => NoEffect;
     test_list => NoEffect;
     auto_log_clean => NoEffect;

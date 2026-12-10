@@ -4,9 +4,9 @@ Generated with three separate built-in `image_gen` calls, each with `transparent
 
 ## Dual-Orbit Azure Bridge
 
-Final PNG `D:/AgentNexus/output/verge-bridge-logos/logo-v1-dual-orbit.png`
+Final PNG `logo-v1-dual-orbit.png`
 
-Generated PNG `C:/Users/Undefined/.codex/generated_images/01a24501-2e73-74d0-a6f2-c453787079e7/exec-d3d55575-3839-4740-8b18-721b4b4745a2.png`
+Generated PNG `logo-v1-dual-orbit-source.png`
 
 ```text
 Create one original, production-grade desktop app emblem for a cross-platform Windows and macOS proxy client with an SSH reverse-tunnel bridge. The mark must read clearly at 16–24 px in a system tray and at 32–256 px in a taskbar or dock. Output a square PNG with genuine alpha transparency across all margins and all cutouts. Show only a single centered, isolated emblem. No text, initials, wordmark, enclosing tile, mockup, gradients, shadows, glow, or 3D. Avoid visual resemblance to the Clash Verge cat, Codex knot, Cursor cube, or Claude starburst.
@@ -15,9 +15,9 @@ Form a bold modern abstract emblem from two interlocking chamfered directional r
 
 ## Prism Tunnel Portal
 
-Final PNG `D:/AgentNexus/output/verge-bridge-logos/logo-v2-prism-tunnel.png`
+Final PNG `logo-v2-prism-tunnel.png`
 
-Generated PNG `C:/Users/Undefined/.codex/generated_images/01a24501-2e73-74d0-a6f2-c453787079e7/exec-3494f8e0-a2c9-444b-b0cc-1bebdd6d2b24.png`
+Generated PNG `logo-v2-prism-tunnel-source.png`
 
 ```text
 Create one original, production-grade desktop app emblem for a cross-platform Windows and macOS proxy client with an SSH reverse-tunnel bridge. The mark must read clearly at 16–24 px in a system tray and at 32–256 px in a taskbar or dock. Output a square PNG with genuine alpha transparency across all margins and all cutouts. Show only a single centered, isolated emblem. No text, initials, wordmark, enclosing tile, mockup, gradients, shadows, glow, or 3D. Avoid visual resemblance to the Clash Verge cat, Codex knot, Cursor cube, or Claude starburst.
@@ -26,9 +26,9 @@ Form a minimalist rounded hexagonal, subtly shield-like geometric portal with a 
 
 ## Minimalist Reverse-V Link
 
-Final PNG `D:/AgentNexus/output/verge-bridge-logos/logo-v3-reverse-v.png`
+Final PNG `logo-v3-reverse-v.png`
 
-Generated PNG `C:/Users/Undefined/.codex/generated_images/01a24501-2e73-74d0-a6f2-c453787079e7/exec-e9aa9769-bf7a-4ba5-8e63-97e9a1706248.png`
+Generated PNG `logo-v3-reverse-v-source.png`
 
 ```text
 Create one original, production-grade desktop app emblem for a cross-platform Windows and macOS proxy client with an SSH reverse-tunnel bridge. The mark must read clearly at 16–24 px in a system tray and at 32–256 px in a taskbar or dock. Output a square PNG with genuine alpha transparency across all margins and all cutouts. Show only a single centered, isolated emblem. No text, initials, wordmark, enclosing tile, mockup, gradients, shadows, glow, or 3D. Avoid visual resemblance to the Clash Verge cat, Codex knot, Cursor cube, or Claude starburst.

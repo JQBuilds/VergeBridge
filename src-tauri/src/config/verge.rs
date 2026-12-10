@@ -230,6 +230,12 @@ pub struct IVerge {
 
     /// Port of the mux-capable VLESS inbound on the same server.
     pub vless_mux_port: Option<u16>,
+
+    /// Maximum outer connections a VLESS mux client may open (1-32, default 8).
+    pub vless_mux_max_connections: Option<i64>,
+
+    /// Streams required before a new outer connection is opened (1-64, default 2).
+    pub vless_mux_min_streams: Option<i64>,
 }
 
 #[derive(Default, Debug, Clone, Deserialize, Serialize, specta::Type)]
@@ -413,6 +419,8 @@ impl IVerge {
             enable_builtin_enhanced: Some(true),
             enable_vless_mux: Some(true),
             vless_mux_port: Some(8443),
+            vless_mux_max_connections: Some(8),
+            vless_mux_min_streams: Some(2),
             auto_log_clean: Some(2), // 1: 1天, 2: 7天, 3: 30天, 4: 90天
             enable_auto_backup_schedule: Some(false),
             auto_backup_interval_hours: Some(24),
@@ -515,6 +523,8 @@ impl IVerge {
         patch!(enable_builtin_enhanced);
         patch!(enable_vless_mux);
         patch!(vless_mux_port);
+        patch!(vless_mux_max_connections);
+        patch!(vless_mux_min_streams);
         patch!(proxy_layout_column);
         patch!(test_list);
         patch!(auto_log_clean);
@@ -550,5 +560,22 @@ impl IVerge {
         } else {
             LevelFilter::Info
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, reason = "tests assert by panicking")]
+mod tests {
+    use super::IVerge;
+
+    #[test]
+    fn mux_keys_are_optional_and_the_template_defaults_to_8_and_2() {
+        let missing: IVerge = serde_yaml_ng::from_str("enable_vless_mux: true").expect("partial config should parse");
+        assert_eq!(missing.vless_mux_max_connections, None);
+        assert_eq!(missing.vless_mux_min_streams, None);
+
+        let template = IVerge::template();
+        assert_eq!(template.vless_mux_max_connections, Some(8));
+        assert_eq!(template.vless_mux_min_streams, Some(2));
     }
 }
